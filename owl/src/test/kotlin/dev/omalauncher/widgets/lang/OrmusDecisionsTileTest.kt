@@ -257,11 +257,11 @@ class OrmusDecisionsTileTest {
 
     @Test fun aSwipeSkipsWithoutSendingAndTheAskItLandsOnIsNotArmed() {
         val t = tile(feed(first, second))
-        t.set("dragX", Num(-100.0))
+        t.drag(program.root, -100.0)
         t.dragEnd(program.root, vx = 0.0)
         assertEquals(keySecond, t.text("pick"))
         assertFalse("${t.lines(program.root)}", t.hasKey(program.root, "1 sg"))
-        t.set("dragX", Num(100.0))
+        t.drag(program.root, 100.0)
         t.dragEnd(program.root, vx = 0.0)
         assertEquals("a swipe back", keyFirst, t.text("pick"))
         assertFalse("and that ask is not armed either: ${t.lines(program.root)}", t.hasKey(program.root, "2 drop"))

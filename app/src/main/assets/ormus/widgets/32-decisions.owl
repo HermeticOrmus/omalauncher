@@ -25,6 +25,9 @@ widget "decisions" {
   // layout (a double tap's second tap lands on a key only after the keys are drawn, and by then it is a mistake).
   state armedAt = -100
   state dragX = 0
+  // The ask a drag began on: when the card changes in the middle of a drag, the keyed group drops the drag Box and neither
+  // its end nor its cancel ever runs, so the drag is cleared here instead.
+  state dragFor = ""
   state busy = ""
   state busyN = 0
   state busyAt = 0
@@ -109,8 +112,13 @@ widget "decisions" {
   let live = card != null && sigOk && armed == cardKey
   // The ask on screen is always one the feed lists: when the pick is empty or no longer listed (the first read, an
   // answered ask, a feed that dropped it), the first ask is put on screen, not armed: its keys wait for the show tap.
+  // An ask whose sig changed is the same ask in a new version (same source and id): he stays on it, not armed.
+  let pickAsk = pick == "" ? "|" : "${join(take(split(pick, "|"), 2), "|")}|"
   when len(keys) > 0 && (indexOf(keys, pick) ?? -1) < 0 {
-    pick = keys[0]
+    pick = find(keys, k => startsWith(k, pickAsk)) ?? keys[0]
+  }
+  when dragX != 0 && dragFor != cardKey {
+    dragX = 0
   }
   // Armed means "this ask, as drawn": when the card on screen is another one, or none, nothing is armed, so an ask that
   // leaves and comes back is shown again with its show key.
@@ -150,9 +158,11 @@ widget "decisions" {
   // separators, marks, every space but U+0020, a space at either end, non-ASCII decimal digits, letters that are not named
   // LATIN (modifier letters, fullwidth and mathematical letters), and a list of characters the script test lets through
   // that sg refuses: Common-script right-to-left characters, the ones NFC rewrites, letters not named LATIN in Latin
-  // script, U+FFFC, and the null notehead U+1D159 (drawn as nothing; sg will refuse it too). A regex cannot ask for NFC or a
-  // bidi class, so these are listed from sg's own scan; a character a newer Unicode adds is refused (unassigned) until
-  // the list is made again. Android's regex engine was not run here. `len` counts UTF-16 units, so 260 emoji are refused
+  // script, U+FFFC, and the null notehead U+1D159 (drawn as nothing; sg refuses it since d017065). A regex cannot ask for NFC or a
+  // bidi class, so these are listed from sg's own scan. A character that sg's Python knows and the phone's Unicode data does
+  // not is unassigned there and refused; a phone with newer data than sg's would assign characters sg has not seen, and
+  // only the list made again shows them. On the Android 15 emulator's engine the scan over every code point accepted 8051
+  // characters, all within sg's list (measured by the reviewer, 2026-11-29). `len` counts UTF-16 units, so 260 emoji are refused
   // here and allowed on sg: that fails safe. Left-to-right direction is not set on the texts (OWL has no such property):
   // a phone in a right-to-left locale could reorder digits and punctuation in a reply that has no letter.
   let badChars = "[^\\p{IsLatin}\\p{IsCommon}]|[\\p{C}\\p{M}\\p{Zl}\\p{Zp}]|[\\p{Zs}&&[^ ]]|[\\p{Nd}&&[^0-9]]|[\\p{Lm}\\uFF21-\\uFF3A\\uFF41-\\uFF5A]|[[\\p{L}&&\\p{IsCommon}]&&[^\\u00B5]]|[\\u037E\\u0387\\u061B\\u061F\\u212A\\u212B\\u2132\\u214E\\u2183\\u2329\\u232A\\u2ADC\\uFFFC\\x{1D159}\\x{1D15E}-\\x{1D164}\\x{1D1BB}-\\x{1D1C0}\\x{1EC71}-\\x{1ECB4}\\x{1ED01}-\\x{1ED3D}]|\\A | \\z"
@@ -230,7 +240,7 @@ widget "decisions" {
         Text { text: c.src; fontSize: 12; color: muted; weight: 1; maxLines: 1 }
         Text { text: len(asks) > 1 ? "${at + 1} of ${len(asks)}" : ""; fontSize: 12; color: muted; maxLines: 1 }
       }
-      Text { text: c.question; fontSize: 16; bold: true; maxLines: 8 }
+      Text { text: c.question; fontSize: 16; bold: true }
       if c.review {
         // A thin mark: this one is better read on the reMarkable.
         Row {
@@ -321,7 +331,11 @@ widget "decisions" {
           // a pull past 70 dp, or a flick, turns it. Nothing is sent by a swipe.
           Box {
             drag: horizontal
-            onDrag: dragX = dragX + dx
+            onDrag: {
+              // The ask first: the `when` that clears a stray drag runs on each write.
+              dragFor = cardKey
+              dragX = dragX + dx
+            }
             onDragEnd: {
               let n = len(keys)
               if n > 1 && (dragX < -70 || vx < -600) && at < n - 1 {
