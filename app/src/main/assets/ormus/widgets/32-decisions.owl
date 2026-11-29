@@ -145,8 +145,9 @@ widget "decisions" {
       fill: width
       padding: [14, 12]
       radius: 8 * corners
-      background: quiet ? alpha(foreground, 0.04) : strong ? accent : alpha(foreground, 0.09)
-      Text { text: word; fontSize: 15; bold: true; align: center; maxLines: 2; color: quiet ? muted : strong ? background : foreground }
+      background: strong ? accent : alpha(foreground, 0.09)
+      opacity: quiet ? 0.45 : 1
+      Text { text: word; fontSize: 15; bold: true; align: center; maxLines: 2; color: strong ? background : foreground }
     }
   }
 
