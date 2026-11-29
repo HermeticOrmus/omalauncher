@@ -409,4 +409,15 @@ class OrmusDecisionsTileTest {
             }
         }
     }
+
+    @Test fun anAnswerKeyDoesNothingInTheFirstInstantAfterItsAskWasArmed() {
+        val t = tile(feed(first), pick = null)
+        t.clock = 10.0
+        t.tap(program.root, "show 1 · 2")
+        t.clock = 10.2
+        assertTrue("a double tap's second tap: ${t.lines(program.root)}", t.tap(program.root, "2 drop").none { it.startsWith("run") })
+        assertEquals("nothing went busy", "", t.text("busy"))
+        t.clock = 11.0
+        assertEquals("a tap meant as one sends", 1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
+    }
 }
