@@ -15,7 +15,7 @@ What this fork adds to the release below it; none of it is in the Play build.
   changed or gone ask says so in one line, and a refusal or failure keeps the ask with its reason. A reply for an ask no
   longer on screen is not drawn on the one that is. Next or a swipe skips without answering. A thin mark says "read on
   reMarkable" on an ask that wants a longer read, and a line at the bottom names the document waiting on the reMarkable.
-  It is seeded with the other Ormus widgets and not placed on the home screen.
+  It is seeded with the other Ormus widgets and lands on page 2 of the home screen, as the needs tile did.
 - The kiosk opens the agent it starts in Mercurio, on its terminal's watch view, instead of attaching the launcher's own
   `ssh … hc attach` terminal, and a session that did not start shows its reason in the tile's header, not as a
   notification. It reads sg's link and tailnet names for Mercurio from the sessions feed, every ten minutes. After a start the tile
