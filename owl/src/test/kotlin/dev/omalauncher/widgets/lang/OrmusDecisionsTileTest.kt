@@ -290,12 +290,17 @@ class OrmusDecisionsTileTest {
     }
 
     @Test fun theTapAfterShowLandsOnNothingThatSends() {
-        // The second tap of a double tap, at the same point as the first: whatever is drawn there must send nothing.
-        val t = tile(feed(first, second), pick = "TMS|gone|zzzzzzzzzzzz")
+        // The second tap of a double tap, at the point of the first, once the 0.7 s wait is over (so only the layout can save it).
+        // Two long labels stack, and each key grows when it goes live: the case where a key used to take the show key's place.
+        val long = ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", labels = listOf("a".repeat(30), "b".repeat(30)))
+        val t = tile(feed(long), pick = null)
         val model = LayoutModel(t, program)
         val show = model.hits(360).single { it.label.startsWith("show") }
+        val cx = (show.x0 + show.x1) / 2
+        val cy = (show.y0 + show.y1) / 2
         t.tap(program.root, show.label)
-        val under = model.hits(360).filter { show.x0 + 1 < it.x1 && it.x0 < show.x1 - 1 && it.y0 < (show.y0 + show.y1) / 2 && (show.y0 + show.y1) / 2 < it.y1 }
+        t.clock = 1.0
+        val under = model.hits(360).filter { cx >= it.x0 && cx < it.x1 && cy >= it.y0 && cy < it.y1 }
         for (h in under) assertTrue("${h.label}: ${t.lines(program.root)}", t.tap(program.root, h.label).none { it.startsWith("run") })
     }
 
@@ -442,5 +447,44 @@ class OrmusDecisionsTileTest {
         val lines = tile(raw("""{"d1": 1}"""), pick = null).lines(program.root)
         assertTrue("$lines", "no list to answer from" in lines)
         assertFalse("the feed answered, so sg is not silent: $lines", "sg doesn't answer" in lines)
+    }
+
+    @Test fun whenTheClockRestartsBelowTheArmTimeTheAskIsNotArmedAgain() {
+        // `time` counts from the frame clock's start, which restarts when the tile is drawn anew; the arm time then lies in the future.
+        val t = tile(feed(first), pick = null)
+        t.clock = 5000.0
+        t.tap(program.root, "show 1 · 2")
+        t.clock = 5001.0
+        assertTrue("armed and live: ${t.lines(program.root)}", t.hasKey(program.root, "2 drop"))
+        t.clock = 3.0
+        assertFalse("no key that looks live and does nothing: ${t.lines(program.root)}", t.hasKey(program.root, "1 keep") || t.hasKey(program.root, "2 drop"))
+        assertTrue("the show key is back: ${t.lines(program.root)}", t.hasKey(program.root, "show 1 · 2"))
+        t.tap(program.root, "show 1 · 2")
+        t.clock = 4.0
+        assertEquals("one second after that show tap a key sends exactly once", 1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
+    }
+
+    @Test fun aKeyThatIsBusyMovesNothingUnderTheThumb() {
+        val cases = mapOf("2 long" to listOf("a".repeat(30), "b".repeat(30)), "4 choices" to List(4) { "choice $it" }, "2 short" to listOf("keep", "drop"))
+        for ((name, labels) in cases) {
+            val t = tile(feed(ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", labels = labels)), pick = null)
+            val model = LayoutModel(t, program)
+            t.tap(program.root, model.hits(360).single { it.label.startsWith("show") }.label)
+            t.clock = 1.0
+            val before = model.hits(360)
+            val key = before.first { !it.label.startsWith("show") && !it.label.startsWith("next") }
+            assertTrue("$name: it sends", t.tap(program.root, key.label).any { it.startsWith("run") })
+            assertEquals("$name: the keys sit where they sat while one waits for sg", before, model.hits(360))
+            assertTrue("$name: the wait is said somewhere: ${t.lines(program.root)}", t.lines(program.root).any { it.contains("…") })
+        }
+    }
+
+    @Test fun aQuietKeyAndALiveKeyDifferOnlyInTheirOpacity() {
+        val source = java.io.File("../app/src/main/assets/ormus/widgets/32-decisions.owl").readText()
+        val key = source.substringAfter("component Key(").substringBefore("  component Answer")
+        val body = key.lines().drop(1).filterNot { it.trimStart().startsWith("//") }
+        val quiet = body.filter { it.contains("quiet") }
+        assertTrue("quiet is read: $quiet", quiet.isNotEmpty())
+        assertTrue("size, padding and text props never depend on quiet: $quiet", quiet.all { it.trimStart().startsWith("opacity:") })
     }
 }
