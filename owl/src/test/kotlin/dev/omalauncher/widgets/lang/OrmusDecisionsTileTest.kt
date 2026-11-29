@@ -98,7 +98,7 @@ class OrmusDecisionsTileTest {
         val t = tile(feed(first), pick = "TMS|gone|zzzzzzzzzzzz")
         val lines = t.lines(program.root)
         assertTrue("$lines", "show 1 · 2" in lines)
-        assertFalse("$lines", "1 keep" in lines || "2 drop" in lines)
+        assertFalse("the choices are text, not keys: $lines", t.hasKey(program.root, "1 keep") || t.hasKey(program.root, "2 drop"))
         val taps = t.tapAll(program.root)
         assertTrue("$taps", taps.none { it.startsWith("run") })
         assertEquals(keyFirst, t.text("pick"))
@@ -106,7 +106,7 @@ class OrmusDecisionsTileTest {
 
     @Test fun aRewrittenAskWithANewSigIsNotAnsweredWithTheKeysOfTheOldOne() {
         val t = tile(feed(ask("d1", "Ship the ledger first, now with the audit?", "cccccccccccc", recommended = 2)))
-        assertFalse("${t.lines(program.root)}", "2 drop" in t.lines(program.root))
+        assertFalse("no live key for the old text: ${t.lines(program.root)}", t.hasKey(program.root, "2 drop"))
         val taps = t.tapAll(program.root)
         assertTrue("only the pick key answers, and it sends nothing: $taps", taps.none { it.startsWith("run") })
     }
@@ -122,7 +122,7 @@ class OrmusDecisionsTileTest {
         val lines = t.lines(program.root)
         assertTrue("the headline says it went: $lines", "sent" in lines)
         assertTrue("$lines", "Which host runs the replay?" in lines && "1 waits on you" in lines)
-        assertTrue("the next ask's keys wait for a pick: $lines", "show 1 · 2 · 3" in lines && "1 sg" !in lines)
+        assertTrue("the next ask's keys wait for a pick: $lines", "show 1 · 2 · 3" in lines && !t.hasKey(program.root, "1 sg"))
         assertTrue("a haptic tick", t.actions.any { it.startsWith("haptic") })
     }
 

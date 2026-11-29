@@ -160,11 +160,12 @@ widget "decisions" {
         }
       }
       if !pinned {
-        // The ask came in under the thumb, not by his hand: one tap picks it, and its keys show.
-        Box {
-          fill: width
-          onTap: pick = "${c.src}|${c.id}|${c.sig}"
-          Key { word: "show ${join(range(len(ordered)).map(i => "${i + 1}"), " · ")}"; strong: true }
+        // Not picked yet: the choices can be read, not pressed. They are plain text, so a tap that lands here sends nothing.
+        Column {
+          gap: 4
+          for o, i in ordered key "${o.n}" {
+            Text { text: "${o.n} ${o.label}"; fontSize: 15; color: muted; maxLines: 2 }
+          }
         }
       } else if side {
         Row {
@@ -183,6 +184,17 @@ widget "decisions" {
       }
       if said != "" && saidFor == "${c.src}|${c.id}|${c.sig}" {
         Text { text: said; fontSize: 13; color: said == "sent" ? foreground : red; maxLines: 2 }
+      }
+      if !pinned {
+        // The pick key sits below the choices and never where an answer key is drawn: a second tap of a double tap
+        // lands on the gap that takes its place, not on a live key.
+        Box {
+          fill: width
+          onTap: pick = "${c.src}|${c.id}|${c.sig}"
+          Key { word: "show ${join(range(len(ordered)).map(i => "${i + 1}"), " · ")}"; strong: true }
+        }
+      } else {
+        Box { fill: width; height: 48 }
       }
       if len(asks) > 1 {
         Box {
