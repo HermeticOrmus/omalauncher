@@ -14,6 +14,9 @@ What this fork adds to the release below it; none of it is in the Play build.
   newline or another control character) is shown with its label and "reply not shown: answer it in the terminal", and
   that ask gets no live keys. The choices are
   always one key under the other, each with its reply, and nothing moves when the keys go live or while one waits for sg.
+  The card scrolls in the room under the headline (a tile clips what does not fit), so no reply is cut and no key is
+  squeezed. A reply the tile repeats sg's refusal of (hidden or look-alike characters, spaces at either end, right-to-left
+  letters) counts as missing.
 - A decisions tile (`32-decisions.owl`) for the questions his orchestrator agents queue (the TMS orchestrator first). It reads
   sg's decisions feed and shows one ask at a time, oldest first: the source, the question, and one key per choice, the
   recommended one first and in gold. A tap runs sg's `decide` tool over ssh with `{src, id, n, sig}` on stdin, so the

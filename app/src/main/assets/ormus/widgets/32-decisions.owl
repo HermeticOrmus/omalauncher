@@ -140,8 +140,14 @@ widget "decisions" {
   let choices = unique(given.map(o => o.n)).map(n => find(given, o => o.n == n))
   // Each choice must carry the text sg will type for it (`reply`, one line of 1 to 500 characters): he reads it before he taps,
   // and the phone does not send for a choice whose reply it cannot show.
-  // One printable line: a newline or another control character would be shown differently from what is typed.
-  let repliesOk = all(choices, o => startsWith(toJson(o.reply), "\"") && len(o.reply) >= 1 && len(o.reply) <= 500 && match(o.reply, "[\\p{Cc}\\p{Zl}\\p{Zp}]") == null)
+  // A second net beneath sg's own rule (sg refuses the same classes): one printable line that reads as it is typed. Refused:
+  // any control, format, private-use or unassigned character (\p{C}), line and paragraph separators, combining marks,
+  // every space but U+0020, the blank letters (hangul fillers, braille blank, khmer inherent vowels), a space at either
+  // end, and the letters of the scripts written right to left that a phone can name (Hebrew, Arabic, Syriac, Thaana, N'Ko).
+  // It misses right-to-left letters of other scripts (Samaritan, Mandaic, Adlam and the rest), which sg refuses by bidi
+  // class. `len` counts UTF-16 units, so 260 emoji are refused here and allowed on sg: that fails safe.
+  let badChars = "[\\p{C}\\p{Zl}\\p{Zp}\\p{Mn}\\p{Me}]|[\\p{Zs}&&[^ ]]|[\\u115F\\u1160\\u3164\\uFFA0\\u2800\\u17B4\\u17B5]|\\A | \\z|[\\p{IsHebrew}\\p{IsArabic}\\p{IsSyriac}\\p{IsThaana}\\p{IsNko}]"
+  let repliesOk = all(choices, o => startsWith(toJson(o.reply), "\"") && len(o.reply) >= 1 && len(o.reply) <= 500 && match(o.reply, badChars) == null)
   let usable = sigOk && len(choices) > 0 && repliesOk
   let why = !sigOk ? "no signature: answer it in the terminal" : len(choices) == 0 ? "no choices: answer it in the terminal" : "reply not shown: answer it in the terminal"
   let ordered = card == null ? [] : flatten([choices.filter(o => o.n == card.recommended), choices.filter(o => o.n != card.recommended)])
@@ -285,29 +291,38 @@ widget "decisions" {
     if card == null {
       Text { text: listed ? "nothing waits on you" : f == null ? "" : "no list to answer from"; fontSize: 15; color: listed ? accent : red; maxLines: 1 }
     } else {
-      // Swipe sideways for the next ask or the one before. The card follows the finger a little and springs back;
-      // a pull past 70 dp, or a flick, turns it. Nothing is sent by a swipe.
-      Box {
-        drag: horizontal
-        onDrag: dragX = dragX + dx
-        onDragEnd: {
-          let n = len(keys)
-          if n > 1 && (dragX < -70 || vx < -600) && at < n - 1 {
-            pick = keys[at + 1]
-            armed = ""
-            haptic()
-          } else if n > 1 && (dragX > 70 || vx > 600) && at > 0 {
-            pick = keys[at - 1]
-            armed = ""
-            haptic()
+      // The card scrolls inside the room under the headline: a tile is a fixed size that clips, and a card with replies is
+      // often taller than the room. A scrolling column lets its children be as tall as they are, so no text is cut and no
+      // key is squeezed; it takes a vertical drag only while its content overflows, so a swipe still reaches the pages, and
+      // the weight leaves the reMarkable line its room below.
+      Column {
+        weight: 1
+        scroll: true
+        gap: 0
+        // Swipe sideways for the next ask or the one before. The card follows the finger a little and springs back;
+        // a pull past 70 dp, or a flick, turns it. Nothing is sent by a swipe.
+        Box {
+          drag: horizontal
+          onDrag: dragX = dragX + dx
+          onDragEnd: {
+            let n = len(keys)
+            if n > 1 && (dragX < -70 || vx < -600) && at < n - 1 {
+              pick = keys[at + 1]
+              armed = ""
+              haptic()
+            } else if n > 1 && (dragX > 70 || vx > 600) && at > 0 {
+              pick = keys[at - 1]
+              armed = ""
+              haptic()
+            }
+            dragX = 0
           }
-          dragX = 0
+          offset: [dragX * 0.6, 0]
+          opacity: 1 - min(0.5, abs(dragX) / 400)
+          animate offset: spring()
+          animate opacity: tween(150ms, "out")
+          Card { c: card }
         }
-        offset: [dragX * 0.6, 0]
-        opacity: 1 - min(0.5, abs(dragX) / 400)
-        animate offset: spring()
-        animate opacity: tween(150ms, "out")
-        Card { c: card }
       }
     }
     if rm != null {
