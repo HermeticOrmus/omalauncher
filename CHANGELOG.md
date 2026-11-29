@@ -9,9 +9,10 @@ Dates are when the build was uploaded to Play.
 What this fork adds to the release below it; none of it is in the Play build.
 
 - The decisions tile shows, under each choice, the exact text sg will type into the orchestrator's terminal for it (the
-  feed's `reply`, read only), before and after the show tap, so he reads what is sent in his name before he taps. A reply
-  longer than 120 characters is cut with a mark (the whole text is in the source on sg). A choice with no usable reply is
-  shown with its label and "reply not shown: answer it in the terminal", and that ask gets no live keys. The choices are
+  feed's `reply`, read only), before and after the show tap, so he reads what is sent in his name before he taps. The reply is
+  drawn whole, never cut. A choice with no usable reply (missing, not text, empty, over 500 characters, or holding a
+  newline or another control character) is shown with its label and "reply not shown: answer it in the terminal", and
+  that ask gets no live keys. The choices are
   always one key under the other, each with its reply, and nothing moves when the keys go live or while one waits for sg.
 - A decisions tile (`32-decisions.owl`) for the questions his orchestrator agents queue (the TMS orchestrator first). It reads
   sg's decisions feed and shows one ask at a time, oldest first: the source, the question, and one key per choice, the

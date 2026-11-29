@@ -140,7 +140,8 @@ widget "decisions" {
   let choices = unique(given.map(o => o.n)).map(n => find(given, o => o.n == n))
   // Each choice must carry the text sg will type for it (`reply`, one line of 1 to 500 characters): he reads it before he taps,
   // and the phone does not send for a choice whose reply it cannot show.
-  let repliesOk = all(choices, o => startsWith(toJson(o.reply), "\"") && len(o.reply) >= 1 && len(o.reply) <= 500)
+  // One printable line: a newline or another control character would be shown differently from what is typed.
+  let repliesOk = all(choices, o => startsWith(toJson(o.reply), "\"") && len(o.reply) >= 1 && len(o.reply) <= 500 && match(o.reply, "[\\p{Cc}\\p{Zl}\\p{Zp}]") == null)
   let usable = sigOk && len(choices) > 0 && repliesOk
   let why = !sigOk ? "no signature: answer it in the terminal" : len(choices) == 0 ? "no choices: answer it in the terminal" : "reply not shown: answer it in the terminal"
   let ordered = card == null ? [] : flatten([choices.filter(o => o.n == card.recommended), choices.filter(o => o.n != card.recommended)])
@@ -161,9 +162,8 @@ widget "decisions" {
   // One choice, numbered as the feed numbers it. It sends the ask's src, id and sig and that number: the label is for
   // reading, the text of the answer is sg's.
   // One choice: its key (live or quiet) and, under it, the text sg will type for it. The reply is drawn the same in both
-  // states, so the region has one shape whether or not the show key was tapped. A reply of more than 120 characters is cut
-  // with a mark (about three lines at this size): a long reply would push the keys off the tile, and the whole text is in
-  // the source on sg.
+  // states, so the region has one shape whether or not the show key was tapped. It is drawn whole, never cut and with no
+  // line limit: he reads exactly what is sent in his name, and a cut would hide the tail of it.
   component Answer(c, o, strong, live) {
     Column {
       gap: 4
@@ -193,7 +193,7 @@ widget "decisions" {
       } else {
         Key { word: "${o.n} ${o.label}"; quiet: true }
       }
-      Text { text: len(o.reply) > 120 ? "${sub(o.reply, 0, 119)}…" : o.reply; fontSize: 12; color: muted; maxLines: 3 }
+      Text { text: o.reply; fontSize: 12; color: muted }
     }
   }
 
