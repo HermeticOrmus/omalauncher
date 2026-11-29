@@ -1,0 +1,164 @@
+package dev.omalauncher.widgets.lang
+
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+
+/**
+ * A model of where the renderer puts each element that has an onTap, for a test of "does a tap here land on a live key".
+ * It follows the renderer's rules for what the decisions tile uses: a Column spaces its children by `gap` (4), a Row by
+ * `gap` (8) and shares the width left over among its `weight`ed children, a Box overlays its children, `padding: [h, v]`
+ * is horizontal h and vertical v, `height`/`width` are fixed, and a Text is a line of [lineHeight] times its font size
+ * (times [fontScale]) tall and 0.6 times that wide per character, wrapping up to `maxLines`. It is a model, not the
+ * renderer: a test of a relation between two places holds under any of its parameters.
+ */
+internal class LayoutModel(
+    private val host: TileHost,
+    private val program: Program,
+    private val fontScale: Double = 1.0,
+    private val lineHeight: Double = 1.32,
+) {
+    data class Hit(
+        val x0: Double,
+        val y0: Double,
+        val x1: Double,
+        val y1: Double,
+        val label: String,
+    ) {
+        fun meets(o: Hit) = x0 < o.x1 && o.x0 < x1 && y0 < o.y1 && o.y0 < y1
+    }
+
+    private class Child(
+        val el: WNode.Element,
+        val env: Env,
+        val wrapper: Map<String, Ev>?,
+    )
+
+    private fun expand(
+        nodes: List<WNode>,
+        env: Env,
+        wrapper: Map<String, Ev>?,
+        out: MutableList<Child>,
+    ) {
+        var w = wrapper
+        for (n in nodes) {
+            when (n) {
+                is WNode.Element -> {
+                    out += Child(n, env, w)
+                    w = null
+                }
+                is WNode.If -> expand(if (n.cond(env).truthy) n.then else n.orElse, env, w, out)
+                is WNode.For -> Builtins.iterable(n.list(env)).forEachIndexed { i, v -> expand(n.body, env.child(v, Num(i.toDouble())), null, out) }
+                is WNode.Lets -> expand(n.children, env.lets(n.values), w, out)
+                is WNode.Use -> expand(n.body, Env(host, Env.root(host), Array(n.args.size) { i -> { n.args[i](env) } }), n.wrapper, out)
+                is WNode.Draw -> {}
+            }
+        }
+    }
+
+    private fun num(
+        c: Child,
+        name: String,
+    ): Double? = ((c.el.props[name] ?: c.wrapper?.get(name))?.invoke(c.env) as? Num)?.v
+
+    private fun pad(c: Child): DoubleArray {
+        val v = c.el.props["padding"]?.invoke(c.env) ?: return DoubleArray(4)
+        if (v is Num) return doubleArrayOf(v.v, v.v, v.v, v.v)
+        val l = (v as Lst).items.map { (it as Num).v }
+        return if (l.size == 2) doubleArrayOf(l[0], l[1], l[0], l[1]) else l.toDoubleArray()
+    }
+
+    private fun place(
+        c: Child,
+        x: Double,
+        y: Double,
+        w: Double,
+        out: MutableList<Hit>?,
+    ): DoubleArray {
+        val p = pad(c)
+        val inner = w - p[0] - p[2]
+        val kids = ArrayList<Child>().also { expand(c.el.children, c.env, null, it) }
+        val cw: Double
+        val ch: Double
+        when (c.el.kind) {
+            "Text" -> {
+                val fs = (num(c, "fontSize") ?: 13.0) * fontScale
+                val s = (c.el.props["text"]?.invoke(c.env) as? Str)?.v ?: ""
+                val chars = max(1.0, floor(inner / (0.6 * fs)))
+                val lines = min(num(c, "maxLines") ?: 1e9, max(1.0, ceil(s.length / chars)))
+                cw = min(inner, s.length * 0.6 * fs)
+                ch = lines * lineHeight * fs
+            }
+            "Column" -> {
+                val gap = num(c, "gap") ?: 4.0
+                var yy = y + p[1]
+                var widest = 0.0
+                kids.forEachIndexed { i, k ->
+                    val s = place(k, x + p[0], yy, inner, out)
+                    yy += s[1] + if (i < kids.size - 1) gap else 0.0
+                    widest = max(widest, s[0])
+                }
+                cw = widest
+                ch = yy - y - p[1]
+            }
+            "Row" -> {
+                val gap = num(c, "gap") ?: 8.0
+                var fixed = 0.0
+                var weights = 0.0
+                val ws = DoubleArray(kids.size)
+                kids.forEachIndexed { i, k ->
+                    val wt = num(k, "weight")
+                    if (wt != null && wt > 0) {
+                        weights += wt
+                        ws[i] = -wt
+                    } else {
+                        ws[i] = place(k, 0.0, 0.0, inner, null)[0]
+                        fixed += ws[i]
+                    }
+                }
+                val left = max(0.0, inner - fixed - gap * max(0, kids.size - 1))
+                for (i in ws.indices) if (ws[i] < 0) ws[i] = left * (-ws[i]) / weights
+                var tall = 0.0
+                kids.forEachIndexed { i, k -> tall = max(tall, place(k, 0.0, 0.0, ws[i], null)[1]) }
+                var xx = x + p[0]
+                kids.forEachIndexed { i, k ->
+                    val kh = place(k, 0.0, 0.0, ws[i], null)[1]
+                    place(k, xx, y + p[1] + (tall - kh) / 2, ws[i], out)
+                    xx += ws[i] + gap
+                }
+                cw = inner
+                ch = tall
+            }
+            else -> {
+                var wide = 0.0
+                var tall = 0.0
+                for (k in kids) {
+                    val s = place(k, x + p[0], y + p[1], inner, out)
+                    wide = max(wide, s[0])
+                    tall = max(tall, s[1])
+                }
+                cw = wide
+                ch = tall
+            }
+        }
+        val fills = c.el.props.containsKey("fill") || num(c, "weight") != null
+        val width = num(c, "width") ?: if (fills || c.el.kind == "Column") w else cw + p[0] + p[2]
+        val height = num(c, "height") ?: (ch + p[1] + p[3])
+        if (out != null && c.el.handlers["onTap"] != null) {
+            out += Hit(x, y, x + width, y + height, host.lines(listOf(c.el), c.env).joinToString(" "))
+        }
+        return doubleArrayOf(width, height)
+    }
+
+    /** Every element with an onTap, with its rectangle, for a tile [width] dp wide. */
+    fun hits(width: Int): List<Hit> {
+        val out = ArrayList<Hit>()
+        val top = ArrayList<Child>().also { expand(program.root, Env.root(host), null, it) }
+        host.budget.run {
+            var y = 0.0
+            for (c in top) y += place(c, 0.0, y, width.toDouble(), out)[1] + 8
+        }
+        return out
+    }
+}

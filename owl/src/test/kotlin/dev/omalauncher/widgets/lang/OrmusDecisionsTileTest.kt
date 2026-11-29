@@ -41,7 +41,8 @@ class OrmusDecisionsTileTest {
         f: Value,
         pick: String? = keyFirst,
         armed: String? = pick,
-    ) = TileHost(program, f, now = now, runWhen = true).also {
+        width: Int = 360,
+    ) = TileHost(program, f, width = width, now = now, runWhen = true).also {
         if (pick != null) it.set("pick", Str(pick))
         if (armed != null) it.set("armed", Str(armed))
     }
@@ -382,5 +383,29 @@ class OrmusDecisionsTileTest {
         assertFalse("a missing count is not drawn as an ellipsis: $noCount", noCount.contains("…") || noCount.contains("need"))
         assertTrue(noCount, "Plan" in noCount)
         assertTrue("one document needs, several need", "1 needs a longer read" in line("""{"src": "TMS", "doc": "Plan", "sent": null, "review": 1}"""))
+    }
+
+    @Test fun afterTheShowTapNoLiveAnswerKeyMeetsWhereTheShowKeyWas() {
+        val cases = mapOf(
+            "1 choice" to listOf("ship"),
+            "2 short" to listOf("keep", "drop"),
+            "2 long" to listOf("a".repeat(30), "b".repeat(30)),
+            "4 choices" to List(4) { "choice $it" },
+            "9 choices" to List(9) { "choice $it" },
+        )
+        for ((name, labels) in cases) {
+            for (width in listOf(360, 420)) {
+                for (scale in listOf(1.0, 1.3)) {
+                    val where = "$name, width $width, font scale $scale"
+                    val t = tile(feed(ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", labels = labels)), pick = null, width = width)
+                    val model = LayoutModel(t, program, scale)
+                    val show = model.hits(width).single { it.label.startsWith("show") }
+                    t.tap(program.root, show.label)
+                    val live = model.hits(width).filter { !it.label.startsWith("show") && !it.label.startsWith("next") }
+                    assertEquals("$where: every choice is a live key now", labels.size, live.size)
+                    assertTrue("$where: a second tap of a double tap would land on ${live.filter { it.meets(show) }}", live.none { it.meets(show) })
+                }
+            }
+        }
     }
 }
