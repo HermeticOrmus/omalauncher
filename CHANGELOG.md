@@ -15,8 +15,9 @@ What this fork adds to the release below it; none of it is in the Play build.
   that ask gets no live keys. The choices are
   always one key under the other, each with its reply, and nothing moves when the keys go live or while one waits for sg.
   The card scrolls in the room under the headline (a tile clips what does not fit), so no reply is cut and no key is
-  squeezed. A reply the tile repeats sg's refusal of (hidden or look-alike characters, spaces at either end, right-to-left
-  letters) counts as missing.
+  squeezed. A reply or label the tile repeats sg's refusal of (anything but Latin letters, ASCII digits and common
+  punctuation: look-alike letters, hidden characters, marks, spaces at either end, right-to-left letters) is not shown
+  as keys: the ask gets no live keys and says so.
 - A decisions tile (`32-decisions.owl`) for the questions his orchestrator agents queue (the TMS orchestrator first). It reads
   sg's decisions feed and shows one ask at a time, oldest first: the source, the question, and one key per choice, the
   recommended one first and in gold. A tap runs sg's `decide` tool over ssh with `{src, id, n, sig}` on stdin, so the

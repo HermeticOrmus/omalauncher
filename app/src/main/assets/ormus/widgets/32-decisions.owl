@@ -140,16 +140,22 @@ widget "decisions" {
   let choices = unique(given.map(o => o.n)).map(n => find(given, o => o.n == n))
   // Each choice must carry the text sg will type for it (`reply`, one line of 1 to 500 characters): he reads it before he taps,
   // and the phone does not send for a choice whose reply it cannot show.
-  // A second net beneath sg's own rule (sg refuses the same classes): one printable line that reads as it is typed. Refused:
-  // any control, format, private-use or unassigned character (\p{C}), line and paragraph separators, combining marks,
-  // every space but U+0020, the blank letters (hangul fillers, braille blank, khmer inherent vowels), a space at either
-  // end, and the letters of the scripts written right to left that a phone can name (Hebrew, Arabic, Syriac, Thaana, N'Ko).
-  // It misses right-to-left letters of other scripts (Samaritan, Mandaic, Adlam and the rest), which sg refuses by bidi
-  // class. `len` counts UTF-16 units, so 260 emoji are refused here and allowed on sg: that fails safe.
-  let badChars = "[\\p{C}\\p{Zl}\\p{Zp}\\p{Mn}\\p{Me}]|[\\p{Zs}&&[^ ]]|[\\u115F\\u1160\\u3164\\uFFA0\\u2800\\u17B4\\u17B5]|\\A | \\z|[\\p{IsHebrew}\\p{IsArabic}\\p{IsSyriac}\\p{IsThaana}\\p{IsNko}]"
+  // A second net beneath sg's own rule, which is an allow-list (NFC; each character's bidi class one of L, EN, ES, ET, CS,
+  // ON, WS; a letter must be Latin by name; a decimal digit ASCII; no mark; no blank letters). The tile mirrors it as far
+  // as a regex goes, and refuses: any character that is neither Latin nor Common in script (every other script, which
+  // also covers all right-to-left letters, the blank fillers and every combining mark), controls, format, private-use and
+  // unassigned characters, line and paragraph separators, marks, every space but U+0020, a space at either end, non-ASCII
+  // decimal digits, and letters that are not named LATIN (modifier letters, the ordinals, the micro sign, fullwidth and
+  // mathematical letters). It cannot express NFC (a string sg would normalize is refused only when it holds a mark or a
+  // non-Latin letter) or bidi classes as such (a character of class S, B or AN outside those cases is refused as a
+  // control or a non-ASCII digit); it is stricter than sg on spaces (sg lets bidi-class WS spaces such as U+3000 through).
+  // `len` counts UTF-16 units, so 260 emoji are refused here and allowed on sg: that fails safe.
+  let badChars = "[^\\p{IsLatin}\\p{IsCommon}]|[\\p{C}\\p{M}\\p{Zl}\\p{Zp}]|[\\p{Zs}&&[^ ]]|[\\p{Nd}&&[^0-9]]|[\\p{Lm}\\u00AA\\u00BA\\uFF21-\\uFF3A\\uFF41-\\uFF5A]|[\\p{L}&&\\p{IsCommon}]|\\A | \\z"
   let repliesOk = all(choices, o => startsWith(toJson(o.reply), "\"") && len(o.reply) >= 1 && len(o.reply) <= 500 && match(o.reply, badChars) == null)
-  let usable = sigOk && len(choices) > 0 && repliesOk
-  let why = !sigOk ? "no signature: answer it in the terminal" : len(choices) == 0 ? "no choices: answer it in the terminal" : "reply not shown: answer it in the terminal"
+  // Labels get the same check: a look-alike label would put different words on the key than the ones he reads.
+  let labelsOk = all(choices, o => startsWith(toJson(o.label), "\"") && len(o.label) >= 1 && match(o.label, badChars) == null)
+  let usable = sigOk && len(choices) > 0 && repliesOk && labelsOk
+  let why = !sigOk ? "no signature: answer it in the terminal" : len(choices) == 0 ? "no choices: answer it in the terminal" : !labelsOk ? "label not shown: answer it in the terminal" : "reply not shown: answer it in the terminal"
   let ordered = card == null ? [] : flatten([choices.filter(o => o.n == card.recommended), choices.filter(o => o.n != card.recommended)])
 
   // A quiet key is the same box as a live one, dimmed and with no tap: the choices before the show tap take exactly the
