@@ -327,12 +327,12 @@ class OrmusDecisionsTileTest {
         val long = ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", labels = listOf("a".repeat(30), "b".repeat(30)))
         val t = tile(feed(long), pick = null)
         val model = LayoutModel(t, program)
-        val show = model.hits(360).single { it.label.startsWith("show") }
+        val show = model.hits(324).single { it.label.startsWith("show") }
         val cx = (show.x0 + show.x1) / 2
         val cy = (show.y0 + show.y1) / 2
         t.tap(program.root, show.label)
         t.clock = 1.0
-        val under = model.hits(360).filter { cx >= it.x0 && cx < it.x1 && cy >= it.y0 && cy < it.y1 }
+        val under = model.hits(324).filter { cx >= it.x0 && cx < it.x1 && cy >= it.y0 && cy < it.y1 }
         for (h in under) assertTrue("${h.label}: ${t.lines(program.root)}", t.tap(program.root, h.label).none { it.startsWith("run") })
     }
 
@@ -433,7 +433,7 @@ class OrmusDecisionsTileTest {
             "9 choices" to List(9) { "choice $it" },
         )
         for ((name, labels) in cases) {
-            for (width in listOf(360, 420)) {
+            for (width in listOf(324, 376)) {
                 for (scale in listOf(1.0, 1.3)) {
                     val where = "$name, width $width, font scale $scale"
                     val t = tile(feed(ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", labels = labels)), pick = null, width = width)
@@ -532,12 +532,12 @@ class OrmusDecisionsTileTest {
         for ((name, labels) in cases) {
             val t = tile(feed(ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", labels = labels)), pick = null)
             val model = LayoutModel(t, program)
-            t.tap(program.root, model.hits(360).single { it.label.startsWith("show") }.label)
+            t.tap(program.root, model.hits(324).single { it.label.startsWith("show") }.label)
             t.clock = 1.0
-            val before = model.hits(360)
+            val before = model.hits(324)
             val key = before.first { !it.label.startsWith("show") && !it.label.startsWith("next") }
             assertTrue("$name: it sends", t.tap(program.root, key.label).any { it.startsWith("run") })
-            assertEquals("$name: the keys sit where they sat while one waits for sg", before, model.hits(360))
+            assertEquals("$name: the keys sit where they sat while one waits for sg", before, model.hits(324))
             assertTrue("$name: the wait is said somewhere: ${t.lines(program.root)}", t.lines(program.root).any { it.contains("…") })
             val others = before.filter { !it.label.startsWith("show") && !it.label.startsWith("next") && it != key }
             assertTrue("$name: a key that cannot send is dimmed", others.all { (t.opacityOf(program.root, it.label) ?: 1.0) < 1.0 })
@@ -592,7 +592,7 @@ class OrmusDecisionsTileTest {
     @Test fun withRepliesNoLiveAnswerKeyMeetsTheShowKeyAndTheRowsBelowStayPut() {
         for ((name, pair) in replyCases()) {
             val (labels, replies) = pair
-            for (width in listOf(360, 420)) {
+            for (width in listOf(324, 376)) {
                 for (scale in listOf(1.0, 1.3)) {
                     val where = "$name, width $width, font scale $scale"
                     val t = tile(feed(ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", labels = labels, replies = replies), second), pick = null, width = width)
@@ -634,6 +634,80 @@ class OrmusDecisionsTileTest {
             assertTrue("$name: the labels are still read: $lines", "1 keep" in lines && "2 drop" in lines && "Ship the ledger first?" in lines)
             assertFalse("$name: no key", lines.any { it.startsWith("show") } || t.hasKey(program.root, "1 keep") || t.hasKey(program.root, "2 drop"))
             assertTrue("$name: nothing sends", t.tapAll(program.root).none { it.startsWith("run") })
+        }
+    }
+
+    @Test fun inARealTileNothingIsCutAndNoKeyIsSqueezed() {
+        // The tile is a fixed-size column that clips what does not fit, and a Text that does not fit ends in an ellipsis. The
+        // content of a 6x4 tile is about 324 x 206 dp on a 360 dp phone and 376 x 241 on a 412 dp phone. The card must be
+        // in a scrolling column, which lets its children be as tall as they are: every Text whole, every key full height.
+        val median = listOf("keep", "drop") to listOf("a".repeat(47), "b".repeat(47))
+        val cases = replyCases() + ("median live ask" to median)
+        for ((name, pair) in cases) {
+            val (labels, replies) = pair
+            for ((width, height) in listOf(324 to 206.0, 376 to 241.0)) {
+                for (scale in listOf(1.0, 1.3)) {
+                    val where = "$name, content ${width}x${height.toInt()}, font scale $scale"
+                    val t = tile(feed(ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", labels = labels, replies = replies), second), pick = null, width = width + 24)
+                    val model = LayoutModel(t, program, scale)
+                    var tall = model.hits(width)
+                    var real = model.hits(width, height)
+                    assertTrue("$where: before the show tap, a text is cut: ${model.cuts.map { it.take(20) }}", model.cuts.isEmpty())
+                    assertEquals("$where: before the show tap, a key is squeezed or moved", tall, real)
+                    t.tap(program.root, tall.single { it.label.startsWith("show") }.label)
+                    t.clock = 1.0
+                    tall = model.hits(width)
+                    real = model.hits(width, height)
+                    assertTrue("$where: after the show tap, a text is cut: ${model.cuts.map { it.take(20) }}", model.cuts.isEmpty())
+                    assertEquals("$where: after the show tap, a key is squeezed or moved", tall, real)
+                }
+            }
+        }
+    }
+
+    private fun replyVariant(reply: String) = """[{"n": 1, "label": "keep", "reply": "send keep"}, {"n": 2, "label": "drop", "reply": $reply}]"""
+
+    @Test fun aReplyThatCouldHideWhatIsTypedGivesNoLiveKeys() {
+        // sg refuses these; the phone repeats the rule so it never shows text that differs from what is typed.
+        val bad = mapOf(
+            "a list" to """["send keep"]""",
+            "an object" to """{"a": 1}""",
+            "spaces at both ends" to "\"  send drop  \"",
+            "a leading space" to "\" send drop\"",
+            "a trailing space" to "\"send drop \"",
+            "a zero width space" to "\"send\\u200bdrop\"",
+            "a right-to-left override" to "\"send\\u202edrop\"",
+            "a bidi isolate" to "\"send\\u2066drop\\u2069\"",
+            "a byte order mark" to "\"send\\ufeffdrop\"",
+            "a no-break space" to "\"send\\u00a0drop\"",
+            "a variation selector run" to "\"send${"\\ufe0f".repeat(24)}\"",
+            "a hangul filler" to "\"send\\u3164drop\"",
+            "a halfwidth hangul filler" to "\"send\\uffa0drop\"",
+            "a braille blank" to "\"send\\u2800drop\"",
+            "a khmer vowel inherent" to "\"send\\u17b4drop\"",
+            "a combining mark" to "\"send\\u0301drop\"",
+            "an enclosing mark" to "\"send\\u20ddrop\"",
+            "an ideographic space" to "\"send\\u3000drop\"",
+            "a hebrew letter" to "\"send \\u05d0\"",
+            "an arabic letter" to "\"send \\u0627\"",
+            "a syriac letter" to "\"send \\u0710\"",
+            "a thaana letter" to "\"send \\u0780\"",
+            "an nko letter" to "\"send \\u07ca\"",
+        )
+        for ((name, reply) in bad) {
+            val t = armedOnScreen(raw("[${rawAsk(choices = replyVariant(reply))}]"))
+            val lines = t.lines(program.root)
+            assertTrue("$name: $lines", "reply not shown: answer it in the terminal" in lines)
+            assertFalse("$name: no key", lines.any { it.startsWith("show") } || t.hasKey(program.root, "1 keep") || t.hasKey(program.root, "2 drop"))
+            assertTrue("$name: nothing sends", t.tapAll(program.root).none { it.startsWith("run") })
+        }
+    }
+
+    @Test fun anOrdinaryReplyIsNotRefused() {
+        for (reply in listOf("Yes: ship it, as planned (café)", "日本語 ok", "say \\\"go\\\" now", "tab-free — dash", "1. first 2. second")) {
+            val t = tile(raw("[${rawAsk(choices = replyVariant("\"$reply\""))}]"), pick = null)
+            assertTrue("$reply: ${t.lines(program.root)}", t.lines(program.root).any { it.startsWith("show") })
+            assertTrue("$reply is shown whole", t.lines(program.root).any { it == reply.replace("\\\"", "\"") })
         }
     }
 }

@@ -70,38 +70,75 @@ internal class LayoutModel(
         return if (l.size == 2) doubleArrayOf(l[0], l[1], l[0], l[1]) else l.toDoubleArray()
     }
 
+    /** The Texts the last [hits] call laid out with fewer lines than they need, or squeezed to nothing: what a tile that cannot hold its content would cut. */
+    val cuts = ArrayList<String>()
+
+    private val inf = Double.POSITIVE_INFINITY
+
+    /**
+     * Lays out [c] at [x], [y] in at most [w] by [availH] dp. A bounded height follows Compose's Column rule: each child gets
+     * the height left after the ones before it (a Text gets the lines that fit, a later child may get 0), the weighted
+     * children share what the unweighted ones leave, and a `scroll: true` Column measures its children unbounded and is as
+     * tall as the room it has. A box is never taller than the room it is given.
+     */
     private fun place(
         c: Child,
         x: Double,
         y: Double,
         w: Double,
+        availH: Double,
         out: MutableList<Hit>?,
     ): DoubleArray {
         val p = pad(c)
         val inner = w - p[0] - p[2]
+        val innerH = if (availH == inf) inf else max(0.0, availH - p[1] - p[3])
         val kids = ArrayList<Child>().also { expand(c.el.children, c.env, null, it) }
         val cw: Double
-        val ch: Double
+        var ch: Double
         when (c.el.kind) {
             "Text" -> {
                 val fs = (num(c, "fontSize") ?: 13.0) * fontScale
                 val s = (c.el.props["text"]?.invoke(c.env) as? Str)?.v ?: ""
                 val chars = max(1.0, floor(inner / (0.6 * fs)))
-                val lines = min(num(c, "maxLines") ?: 1e9, max(1.0, ceil(s.length / chars)))
+                val need = min(num(c, "maxLines") ?: 1e9, max(1.0, ceil(s.length / chars)))
+                val fit = if (innerH == inf) need else min(need, floor(innerH / (lineHeight * fs)))
+                if (fit < need && out != null) cuts += s
                 cw = min(inner, s.length * 0.6 * fs)
-                ch = lines * lineHeight * fs
+                ch = fit * lineHeight * fs
             }
             "Column" -> {
                 val gap = num(c, "gap") ?: 4.0
-                var yy = y + p[1]
+                val scroll = (c.el.props["scroll"]?.invoke(c.env))?.truthy == true
+                val room = if (scroll) inf else innerH
+                val heights = DoubleArray(kids.size)
+                val weights = DoubleArray(kids.size) { num(kids[it], "weight")?.takeIf { w0 -> w0 > 0 } ?: 0.0 }
+                var used = 0.0
                 var widest = 0.0
+                // The unweighted children first, in order; each gets what is left of the room.
                 kids.forEachIndexed { i, k ->
-                    val s = place(k, x + p[0], yy, inner, out)
-                    yy += s[1] + if (i < kids.size - 1) gap else 0.0
+                    if (weights[i] == 0.0) {
+                        val left = if (room == inf) inf else max(0.0, room - used)
+                        val s = place(k, 0.0, 0.0, inner, left, null)
+                        heights[i] = s[1]
+                        used += s[1] + if (i < kids.size - 1) gap else 0.0
+                        widest = max(widest, s[0])
+                    } else if (i < kids.size - 1) {
+                        used += gap
+                    }
+                }
+                val sumW = weights.sum()
+                kids.forEachIndexed { i, k ->
+                    if (weights[i] > 0) heights[i] = if (room == inf) place(k, 0.0, 0.0, inner, inf, null)[1] else max(0.0, room - used) * weights[i] / sumW
+                }
+                var yy = y + p[1]
+                kids.forEachIndexed { i, k ->
+                    val s = place(k, x + p[0], yy, inner, if (room == inf) inf else heights[i], out)
+                    yy += (if (weights[i] > 0) heights[i] else s[1]) + if (i < kids.size - 1) gap else 0.0
                     widest = max(widest, s[0])
                 }
                 cw = widest
                 ch = yy - y - p[1]
+                if (scroll && innerH != inf) ch = min(ch, innerH)
             }
             "Row" -> {
                 val gap = num(c, "gap") ?: 8.0
@@ -114,18 +151,18 @@ internal class LayoutModel(
                         weights += wt
                         ws[i] = -wt
                     } else {
-                        ws[i] = place(k, 0.0, 0.0, inner, null)[0]
+                        ws[i] = place(k, 0.0, 0.0, inner, innerH, null)[0]
                         fixed += ws[i]
                     }
                 }
                 val left = max(0.0, inner - fixed - gap * max(0, kids.size - 1))
                 for (i in ws.indices) if (ws[i] < 0) ws[i] = left * (-ws[i]) / weights
                 var tall = 0.0
-                kids.forEachIndexed { i, k -> tall = max(tall, place(k, 0.0, 0.0, ws[i], null)[1]) }
+                kids.forEachIndexed { i, k -> tall = max(tall, place(k, 0.0, 0.0, ws[i], innerH, null)[1]) }
                 var xx = x + p[0]
                 kids.forEachIndexed { i, k ->
-                    val kh = place(k, 0.0, 0.0, ws[i], null)[1]
-                    place(k, xx, y + p[1] + (tall - kh) / 2, ws[i], out)
+                    val kh = place(k, 0.0, 0.0, ws[i], innerH, null)[1]
+                    place(k, xx, y + p[1] + (tall - kh) / 2, ws[i], innerH, out)
                     xx += ws[i] + gap
                 }
                 cw = inner
@@ -135,7 +172,7 @@ internal class LayoutModel(
                 var wide = 0.0
                 var tall = 0.0
                 for (k in kids) {
-                    val s = place(k, x + p[0], y + p[1], inner, out)
+                    val s = place(k, x + p[0], y + p[1], inner, innerH, out)
                     wide = max(wide, s[0])
                     tall = max(tall, s[1])
                 }
@@ -145,20 +182,24 @@ internal class LayoutModel(
         }
         val fills = c.el.props.containsKey("fill") || num(c, "weight") != null
         val width = num(c, "width") ?: if (fills || c.el.kind == "Column") w else cw + p[0] + p[2]
-        val height = num(c, "height") ?: (ch + p[1] + p[3])
+        val height = min(num(c, "height") ?: (ch + p[1] + p[3]), availH)
         if (out != null && c.el.handlers["onTap"] != null) {
             out += Hit(x, y, x + width, y + height, host.lines(listOf(c.el), c.env).joinToString(" "))
         }
         return doubleArrayOf(width, height)
     }
 
-    /** Every element with an onTap, with its rectangle, for a tile [width] dp wide. */
-    fun hits(width: Int): List<Hit> {
+    /** Every element with an onTap, with its rectangle, in a tile whose content is [width] dp wide and [height] dp tall (unbounded when null). */
+    fun hits(
+        width: Int,
+        height: Double? = null,
+    ): List<Hit> {
         val out = ArrayList<Hit>()
+        cuts.clear()
         val top = ArrayList<Child>().also { expand(program.root, Env.root(host), null, it) }
         host.budget.run {
             var y = 0.0
-            for (c in top) y += place(c, 0.0, y, width.toDouble(), out)[1] + 8
+            for (c in top) y += place(c, 0.0, y, width.toDouble(), if (height == null) inf else max(0.0, height - y), out)[1] + 8
         }
         return out
     }
