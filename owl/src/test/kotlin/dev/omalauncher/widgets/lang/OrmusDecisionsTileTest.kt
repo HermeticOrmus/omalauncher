@@ -136,7 +136,7 @@ class OrmusDecisionsTileTest {
             t.set("sentFor", Str(keyFirst))
             t.set("sentMark", Num(5.0))
             t.set("busy", Str(keyFirst))
-        t.set("busyAt", Num(now))
+            t.set("busyAt", Num(now))
             t.fire("reply", answer("""{"ok": false, "r": "$outcome", "why": "x"}"""))
             val lines = t.lines(program.root)
             assertTrue("$outcome: $lines", line in lines)
@@ -151,7 +151,7 @@ class OrmusDecisionsTileTest {
             t.set("sentFor", Str(keyFirst))
             t.set("sentMark", Num(5.0))
             t.set("busy", Str(keyFirst))
-        t.set("busyAt", Num(now))
+            t.set("busyAt", Num(now))
             t.fire("reply", answer("""{"ok": false, "r": "$outcome", "why": "${if (outcome == "refused") "not yours" else "tool crashed"}"}"""))
             val lines = t.lines(program.root)
             assertTrue("$outcome: $lines", line in lines)
@@ -202,7 +202,6 @@ class OrmusDecisionsTileTest {
     @Test fun anAnswerThatNeverComesFreesTheKeysAfterHalfAMinute() {
         val t = tile(feed(first))
         t.set("busy", Str(keyFirst))
-        t.set("busyAt", Num(now))
         t.set("busyAt", Num(now))
         t.fire("now", Num(now + 10))
         assertEquals("not yet", keyFirst, t.text("busy"))
@@ -280,7 +279,7 @@ class OrmusDecisionsTileTest {
         assertTrue("$lines", "On your reMarkable: Replay plan · 3 need a longer read" in lines)
         assertTrue("$lines", "sent 2h ago" in lines)
         val unsent = tile(feed(first, remarkable = """[{"src": "TMS", "doc": "Replay plan", "sent": null, "review": 1}]""")).lines(program.root)
-        assertTrue("$unsent", "On your reMarkable: Replay plan · 1 need a longer read" in unsent && unsent.none { it.startsWith("sent ") })
+        assertTrue("$unsent", "On your reMarkable: Replay plan · 1 needs a longer read" in unsent && unsent.none { it.startsWith("sent ") })
     }
 
     @Test fun noRemarkableRowNoRemarkableLine() {

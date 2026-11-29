@@ -31,7 +31,8 @@ widget "decisions" {
   // The line about the last send, and the ask it is about: the card shows it only for that ask.
   state said = ""
   state saidFor = ""
-  // Asks the decide tool took, or said are changed or gone: hidden at once, whatever the feed lists until its next read.
+  // Asks the decide tool took, or said are changed, gone or held: hidden at once and kept hidden, whatever the feed lists,
+  // until 40 newer ones push them out of this list or the launcher restarts. (The feed drops them itself on a later read.)
   state closed = []
 
   // The decide tool over SSH, as the comms tile's reply tool: the answer is JSON on stdin, so no shell on the way reads
@@ -114,6 +115,10 @@ widget "decisions" {
   let status = f == null ? "…" : down ? "sg doesn't answer" : lag ? "as of ${floor((now - data.generated) / 60)}m ago" : data != null && (data.errors ?? 0) > 0 ? "${data.errors} unreadable" : away ? said : ""
 
   let rm = data != null && len(data.remarkable ?? []) > 0 ? data.remarkable[0] : null
+  // The line leaves out what the row lacks: no empty name, no count of nothing, "1 needs" but "2 need".
+  let rmDoc = rm == null ? "" : rm.doc ?? ""
+  let rmCount = rm == null ? 0 : int(rm.review ?? 0) ?? 0
+  let rmLine = rm == null ? "" : "On your reMarkable${rmDoc != "" ? ": ${rmDoc}" : ""}${rmCount > 0 ? " · ${rmCount} ${rmCount == 1 ? "needs" : "need"} a longer read" : ""}"
   let rmAgo = rm == null || rm.sent == null || now == null ? "" : "sent ${fmtAgo(rm.sent, now)} ago"
 
   // The choices as they are drawn: the recommended one first.
@@ -277,7 +282,7 @@ widget "decisions" {
       Row {
         gap: 8
         align: center
-        Text { text: "On your reMarkable: ${rm.doc} · ${rm.review} need a longer read"; fontSize: 12; color: muted; weight: 1; maxLines: 2 }
+        Text { text: rmLine; fontSize: 12; color: muted; weight: 1; maxLines: 2 }
         Text { text: rmAgo; fontSize: 12; color: muted; maxLines: 1 }
       }
     }
