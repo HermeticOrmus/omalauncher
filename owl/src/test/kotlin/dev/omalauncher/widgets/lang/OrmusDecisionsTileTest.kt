@@ -255,4 +255,20 @@ class OrmusDecisionsTileTest {
         assertTrue(tile(feed(first)).lines(program.root).none { it.startsWith("On your reMarkable") })
         assertTrue(tile(feed(remarkable = """[{"src": "TMS", "doc": "Plan", "sent": null, "review": 2}]"""), pick = null).lines(program.root).any { it.startsWith("On your reMarkable") })
     }
+
+    @Test fun theTapAfterShowLandsOnNothingThatSends() {
+        val t = tile(feed(first, second), pick = "TMS|gone|zzzzzzzzzzzz")
+        val before = t.lines(program.root)
+        val slot = before.indexOfFirst { it.startsWith("show") }
+        t.tap(program.root, before[slot])
+        val under = t.lines(program.root)[slot]
+        assertTrue("the second tap of a double tap sends nothing: ${t.lines(program.root)}", t.tap(program.root, under).none { it.startsWith("run") })
+    }
+
+    @Test fun beforeTheShowTapTheLabelsAreTextWithNoTapAction() {
+        val t = tile(feed(first), pick = "TMS|gone|zzzzzzzzzzzz")
+        val lines = t.lines(program.root)
+        assertTrue("the choices can be read before they can be pressed: $lines", "1 keep" in lines && "2 drop" in lines)
+        assertFalse("but they are not keys", t.hasKey(program.root, "1 keep") || t.hasKey(program.root, "2 drop"))
+    }
 }
