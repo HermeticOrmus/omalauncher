@@ -108,7 +108,13 @@ internal class TileHost(
             settle()
         }
 
-    override fun time() = clock
+    /** How many times the widget read `time`: the frame clock keeps running for as long as a draw-time read is there. */
+    var timeReads = 0
+
+    override fun time(): Double {
+        timeReads++
+        return clock
+    }
 
     override fun tile(name: String): Value =
         when {
@@ -165,6 +171,18 @@ internal class TileHost(
             }
         }
         return out
+    }
+
+    /** What drawing does: every top-level let, then every property and animation of every node, and the `when` conditions. */
+    fun drawEverything(nodes: List<WNode>) {
+        settle()
+        budget.run {
+            program.globals.forEachIndexed { i, g -> if (g is Global.Let) read(i) }
+            visit(nodes, Env.root(this)) { n, env ->
+                n.props.values.forEach { it(env) }
+                n.animations.values.forEach { it(env) }
+            }
+        }
     }
 
     /** The opacity of the first Box that has an opacity and reads [word], or null with none. */

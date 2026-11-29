@@ -200,19 +200,46 @@ class OrmusDecisionsTileTest {
         assertEquals("", t.text("said"))
     }
 
-    @Test fun anAnswerThatNeverComesFreesTheKeysOnlyOnATickAtLeastAMinuteLater() {
-        // The clock ticks on minute boundaries and busyAt is the last boundary, so a tick can come at once: the first
-        // tick after a tap (60 s on) must not free the keys while ssh may still be connecting.
+    // The minute clock ticks when `now` is a multiple of 60; the test's `now` is 40 s past one, so +20 is the next boundary.
+    private val tick1 = now + 20
+
+    @Test fun anAnswerThatNeverComesFreesTheKeysOnlyOnABoundaryTickAtLeast90SecondsLater() {
+        // busyAt is the last boundary or the tap itself, so a tick can come at once: the first ticks after a tap must not
+        // free the keys while ssh may still be connecting.
         val t = tile(feed(first))
         t.set("busy", Str(keyFirst))
         t.set("busyAt", Num(now))
-        t.fire("now", Num(now + 10))
+        t.fire("now", Num(tick1))
         assertEquals("not yet", keyFirst, t.text("busy"))
-        t.fire("now", Num(now + 60))
-        assertEquals("the first tick after the tap is no proof of a lost answer", keyFirst, t.text("busy"))
-        t.fire("now", Num(now + 120))
+        t.fire("now", Num(tick1 + 60))
+        assertEquals("the second tick (80 s) is still no proof of a lost answer", keyFirst, t.text("busy"))
+        t.fire("now", Num(tick1 + 120))
         assertEquals("", t.text("busy"))
         assertTrue("${t.lines(program.root)}", "no answer: sg may have it, look again" in t.lines(program.root))
+    }
+
+    @Test fun aReadOfTheClockOffTheBoundaryNeverFreesTheKeys() {
+        // refresh() and a haptic's 500 ms re-read give `now` between ticks: a swipe 31 s after a late tap is not a minute clock.
+        val t = tile(feed(first))
+        t.set("busy", Str(keyFirst))
+        t.set("busyAt", Num(now))
+        t.fire("now", Num(now + 90))
+        assertEquals("90 s on but off the boundary", keyFirst, t.text("busy"))
+        t.fire("now", Num(tick1 + 120))
+        assertEquals("", t.text("busy"))
+    }
+
+    @Test fun aLostAnswerIsSaidEvenWhenHeSwipedToAnotherAsk() {
+        val t = tile(feed(first, second))
+        t.clock = 1.0
+        assertTrue(t.tap(program.root, "2 drop").any { it.startsWith("run") })
+        t.tap(program.root, "next")
+        t.fire("now", Num(tick1))
+        t.fire("now", Num(tick1 + 60))
+        assertTrue("still sending: ${t.lines(program.root)}", "sending…" in t.lines(program.root))
+        t.fire("now", Num(tick1 + 120))
+        assertEquals("", t.text("busy"))
+        assertTrue("the notice is not lost on the tick that frees the keys: ${t.lines(program.root)}", "no answer: sg may have it, look again" in t.lines(program.root))
     }
 
     @Test fun nextSkipsWithoutSendingAndWrapsToTheFirst() {
@@ -467,28 +494,36 @@ class OrmusDecisionsTileTest {
         assertTrue("a tap on a key sends nothing", t.tap(program.root, "2 drop").none { it.startsWith("run") })
         assertTrue("and the show key is drawn: ${t.lines(program.root)}", t.hasKey(program.root, "show 1 · 2"))
         assertFalse(t.hasKey(program.root, "2 drop"))
+        assertTrue("a short line says what happened: ${t.lines(program.root)}", "tap show again" in t.lines(program.root))
         t.tap(program.root, "show 1 · 2")
+        assertFalse("the line goes with the new arming: ${t.lines(program.root)}", "tap show again" in t.lines(program.root))
         t.clock = 4.0
         assertEquals("one second after that show tap a key sends exactly once", 1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
     }
 
-    @Test fun timeIsReadOnlyInsideTapHandlers() {
-        // A read of `time` while drawing keeps the frame clock running 60 times a second for as long as the ask stays armed.
-        val code = java.io.File("../app/src/main/assets/ormus/widgets/32-decisions.owl").readLines().map { it.trim() }.filterNot { it.startsWith("//") || it.startsWith("meta {") }
-        var depth = 0
-        var handler: Int? = null
-        var reads = 0
-        for (line in code) {
-            val opens = handler == null && Regex("""\bonTap:\s*\{""").containsMatchIn(line)
-            if (opens) handler = depth
-            if (Regex("""\btime\b""").containsMatchIn(line)) {
-                reads++
-                assertTrue("`time` outside a tap handler: $line", handler != null)
-            }
-            depth += line.count { it == '{' } - line.count { it == '}' }
-            if (handler != null && depth <= handler) handler = null
+    @Test fun noDrawingReadsTimeAndATapDoes() {
+        // A read of `time` while drawing (a property, a condition, a let, a when) keeps the frame clock running 60 times a
+        // second for as long as it shows. This evaluates everything drawing evaluates, in four states, and counts the reads.
+        // It replaces a test of the source text, which a read on the line that opens a handler got past.
+        fun states(): Map<String, TileHost> {
+            val idle = tile(feed(first), pick = keyFirst, armed = null)
+            val armed = tile(feed(first))
+            val busy = tile(feed(first)).also { it.clock = 1.0; it.tap(program.root, "2 drop") }
+            val two = tile(feed(first, second), pick = keyFirst, armed = null)
+            val twoArmed = tile(feed(first, second))
+            return mapOf("idle" to idle, "armed" to armed, "busy" to busy, "two asks" to two, "two asks armed" to twoArmed)
         }
-        assertTrue("the tile reads time in its handlers: $reads", reads >= 3)
+        for ((name, t) in states()) {
+            t.timeReads = 0
+            t.drawEverything(program.root)
+            t.lines(program.root)
+            assertEquals("$name: drawing read time", 0, t.timeReads)
+        }
+        val t = tile(feed(first))
+        t.timeReads = 0
+        t.clock = 1.0
+        t.tap(program.root, "2 drop")
+        assertTrue("a tap reads it (so the guard is there)", t.timeReads >= 1)
     }
 
     @Test fun aKeyThatIsBusyMovesNothingUnderTheThumb() {
