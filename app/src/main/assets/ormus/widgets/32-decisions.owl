@@ -48,13 +48,20 @@ widget "decisions" {
       busy = ""
       busyN = 0
       dragX = 0
-      if r != null && r.ok {
+      if out == "held" {
+        // sg kept the answer row but the send to the terminal gave no word in time. It is not sent and not retried from
+        // here: the ask is hidden (sg hides it too, and a second tap would only be told "gone"), and he answers it in the
+        // terminal.
+        said = "held: answer it in the terminal"
+        closed = take(flatten([[sentFor], closed]), 40)
+      } else if r != null && r.ok {
         haptic()
         said = "sent"
         closed = take(flatten([[sentFor], closed]), 40)
       } else {
         // No answer (ssh dropped, or sg printed nothing) is never "nothing was sent": the choice may have gone. The ask
-        // stays, and a second tap is safe: the tool answers "gone" for a decision it already has.
+        // stays and its keys stay live, so a second tap is a decision for him: if sg already has an answer for it, the tool
+        // says "gone" or "held" and the ask leaves; if it has none, the tool sends it.
         said = r == null ? "no answer: sg may have it, look again" : out == "changed" ? "it changed: the new one is next" : out == "gone" ? "already answered or closed" : out == "refused" ? "refused: ${r.why ?? "sg said no"}" : "did not go through: ${r.why ?? "look again"}"
         if out == "changed" || out == "gone" {
           closed = take(flatten([[sentFor], closed]), 40)
@@ -227,7 +234,7 @@ widget "decisions" {
     Row {
       align: center
       Text { text: len(asks) == 0 ? "decisions" : len(asks) == 1 ? "1 waits on you" : "${len(asks)} wait on you"; font: serif; fontSize: 20; bold: false; color: len(asks) > 0 ? red : foreground; weight: 1; maxLines: 1 }
-      Text { text: status; fontSize: 12; color: trouble ? red : muted; maxLines: 1 }
+      Text { text: status; fontSize: 12; color: trouble || (away && said != "sent") ? red : muted; maxLines: 1 }
     }
     if card == null {
       Text { text: listed ? "nothing waits on you" : f == null ? "" : "no list to answer from"; fontSize: 15; color: listed ? accent : red; maxLines: 1 }
