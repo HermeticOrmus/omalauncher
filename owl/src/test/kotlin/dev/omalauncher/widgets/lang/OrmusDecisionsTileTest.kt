@@ -1,0 +1,250 @@
+package dev.omalauncher.widgets.lang
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The decisions tile (32-decisions.owl) run on made-up reads of sg's decisions feed: which ask it shows, which keys it
+ * offers and in what order, what a key sends (the ask's src, id, sig and the choice's number, nothing typed on the
+ * phone), and what each answer of sg's decide tool says on the tile.
+ */
+class OrmusDecisionsTileTest {
+    private val program = Compiler.compile(java.io.File("../app/src/main/assets/ormus/widgets/32-decisions.owl").readText())
+    private val now = 1_794_166_000.0
+
+    private fun ask(
+        id: String,
+        question: String,
+        sig: String,
+        recommended: Int? = null,
+        review: Boolean = false,
+        labels: List<String> = listOf("keep", "drop"),
+    ) = """{"src": "TMS", "id": "$id", "question": "$question", "recommended": ${recommended ?: "null"}, "sig": "$sig",
+        "review": $review, "choices": [${labels.mapIndexed { i, l -> """{"n": ${i + 1}, "label": "$l"}""" }.joinToString(",")}]}"""
+
+    private fun feed(
+        vararg asks: String,
+        remarkable: String = "[]",
+        generated: Double = now - 10,
+        errors: Int = 0,
+    ) = Json.parse("""{"ok": true, "code": 200, "out": {"generated": ${generated.toLong()}, "errors": $errors, "remarkable": $remarkable, "asks": [${asks.joinToString(",")}]}}""")
+
+    private val first = ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", recommended = 2)
+    private val second = ask("d2", "Which host runs the replay?", "bbbbbbbbbbbb", labels = listOf("sg", "Sun", "Mars"))
+    private val keyFirst = "TMS|d1|aaaaaaaaaaaa"
+    private val keySecond = "TMS|d2|bbbbbbbbbbbb"
+
+    private fun tile(
+        f: Value,
+        pick: String? = keyFirst,
+    ) = TileHost(program, f, now = now).also { if (pick != null) it.set("pick", Str(pick)) }
+
+    private fun answer(
+        r: String,
+        n: Int = 5,
+    ) = Str("""{"n": $n, "r": $r, "x": 0}""")
+
+    @Test fun oneAskAtATimeOldestFirstWithItsSourceAndCount() {
+        val t = tile(feed(first, second))
+        val lines = t.lines(program.root)
+        assertTrue("$lines", "2 wait on you" in lines)
+        assertTrue("$lines", "TMS" in lines && "1 of 2" in lines)
+        assertTrue("$lines", "Ship the ledger first?" in lines)
+        assertFalse("only one ask is on screen: $lines", "Which host runs the replay?" in lines)
+    }
+
+    @Test fun theHeadlineCountsOneNoneAndMany() {
+        assertTrue("${tile(feed(first)).lines(program.root)}", "1 waits on you" in tile(feed(first)).lines(program.root))
+        val none = tile(feed(), pick = null).lines(program.root)
+        assertTrue("$none", "decisions" in none && "nothing waits on you" in none)
+    }
+
+    @Test fun theRecommendedChoiceIsFirstAndTheOnlyAccentedKey() {
+        val t = tile(feed(first))
+        val lines = t.lines(program.root)
+        assertTrue("$lines", lines.indexOf("2 drop") in 0 until lines.indexOf("1 keep"))
+        assertNotEquals("the recommended key reads on gold, the other does not", t.colorOfText(program.root, "2 drop"), t.colorOfText(program.root, "1 keep"))
+        val plain = tile(feed(second), pick = keySecond)
+        assertEquals("with no recommendation the keys keep the feed's order", listOf("1 sg", "2 Sun", "3 Mars"), plain.lines(program.root).filter { Regex("^[1-3] ").containsMatchIn(it) })
+        assertEquals("and none is gold", 1, listOf("1 sg", "2 Sun", "3 Mars").map { plain.colorOfText(program.root, it) }.toSet().size)
+    }
+
+    @Test fun aKeySendsOnlyTheAsksNameAndTheChoicesNumberOverSsh() {
+        val t = tile(feed(first))
+        val sent = t.tap(program.root, "2 drop").single()
+        assertTrue(sent, sent.contains("ssh -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 sg projects/ormus-feeds/bin/decide -"))
+        assertTrue("stdin is exactly {src, id, n, sig}: $sent", sent.contains("""'{"src":"TMS","id":"d1","n":2,"sig":"aaaaaaaaaaaa"}'"""))
+        assertFalse("no question or label travels: $sent", sent.contains("Ship the ledger") || sent.contains("drop\""))
+    }
+
+    @Test fun theChoiceNumberIsTheFeedsNotThePlaceOnTheScreen() {
+        val t = tile(feed(first))
+        val sent = t.tap(program.root, "1 keep").single()
+        assertTrue("the second key on screen is choice 1: $sent", sent.contains(""""n":1,"""))
+    }
+
+    @Test fun oneAnswerAtATimeAndTheKeyShowsItIsBusy() {
+        val t = tile(feed(first))
+        val sends = t.tapAll(program.root).filter { it.startsWith("run") }
+        assertEquals("taps every key in order: the first sends, the second waits: $sends", 1, sends.size)
+        assertTrue("${t.lines(program.root)}", "…" in t.lines(program.root))
+        assertEquals(keyFirst, t.text("busy"))
+    }
+
+    @Test fun anAskNotPickedHasNoAnswerKeysAndATapOnItsKeyPicksItAndSendsNothing() {
+        val t = tile(feed(first), pick = "TMS|gone|zzzzzzzzzzzz")
+        val lines = t.lines(program.root)
+        assertTrue("$lines", "show 1 · 2" in lines)
+        assertFalse("$lines", "1 keep" in lines || "2 drop" in lines)
+        val taps = t.tapAll(program.root)
+        assertTrue("$taps", taps.none { it.startsWith("run") })
+        assertEquals(keyFirst, t.text("pick"))
+    }
+
+    @Test fun aRewrittenAskWithANewSigIsNotAnsweredWithTheKeysOfTheOldOne() {
+        val t = tile(feed(ask("d1", "Ship the ledger first, now with the audit?", "cccccccccccc", recommended = 2)))
+        assertFalse("${t.lines(program.root)}", "2 drop" in t.lines(program.root))
+        assertTrue("${t.tapAll(program.root)}", t.tapAll(program.root).none { it.startsWith("run") })
+    }
+
+    @Test fun sentClosesTheAskAndTheNextOneShowsWithOnlyItsPickKey() {
+        val t = tile(feed(first, second))
+        t.set("sentFor", Str(keyFirst))
+        t.set("sentMark", Num(5.0))
+        t.set("busy", Str(keyFirst))
+        t.fire("reply", answer("""{"ok": true, "r": "sent"}"""))
+        assertEquals("", t.text("busy"))
+        val lines = t.lines(program.root)
+        assertTrue("the headline says it went: $lines", "sent" in lines)
+        assertTrue("$lines", "Which host runs the replay?" in lines && "1 waits on you" in lines)
+        assertTrue("the next ask's keys wait for a pick: $lines", "show 1 · 2 · 3" in lines && "1 sg" !in lines)
+        assertTrue("a haptic tick", t.actions.any { it.startsWith("haptic") })
+    }
+
+    @Test fun changedAndGoneEachSayOneLineAndLeaveTheListOfAsks() {
+        for ((outcome, line) in mapOf("changed" to "it changed: the new one is next", "gone" to "already answered or closed")) {
+            val t = tile(feed(first, second))
+            t.set("sentFor", Str(keyFirst))
+            t.set("sentMark", Num(5.0))
+            t.set("busy", Str(keyFirst))
+            t.fire("reply", answer("""{"ok": false, "r": "$outcome", "why": "x"}"""))
+            val lines = t.lines(program.root)
+            assertTrue("$outcome: $lines", line in lines)
+            assertFalse("$outcome: the dead ask is not shown again: $lines", "Ship the ledger first?" in lines)
+            assertTrue("$outcome: $lines", "Which host runs the replay?" in lines)
+        }
+    }
+
+    @Test fun refusedAndFailedKeepTheAskWithTheReasonAndLiveKeys() {
+        for ((outcome, line) in mapOf("refused" to "refused: not yours", "failed" to "did not go through: tool crashed")) {
+            val t = tile(feed(first, second))
+            t.set("sentFor", Str(keyFirst))
+            t.set("sentMark", Num(5.0))
+            t.set("busy", Str(keyFirst))
+            t.fire("reply", answer("""{"ok": false, "r": "$outcome", "why": "${if (outcome == "refused") "not yours" else "tool crashed"}"}"""))
+            val lines = t.lines(program.root)
+            assertTrue("$outcome: $lines", line in lines)
+            assertTrue("$outcome: the ask stays with its keys: $lines", "Ship the ledger first?" in lines && "2 drop" in lines)
+            assertTrue("$outcome: the line is red, not the quiet color", t.colorOfText(program.root, line) != t.colorOfText(program.root, "TMS"))
+        }
+    }
+
+    @Test fun aDroppedSshIsNeverTakenForNothingSent() {
+        val t = tile(feed(first))
+        t.set("sentFor", Str(keyFirst))
+        t.set("sentMark", Num(5.0))
+        t.set("busy", Str(keyFirst))
+        t.fire("reply", Str("""{"n": 5, "r": null, "x": 255}"""))
+        val lines = t.lines(program.root)
+        assertTrue("$lines", "no answer: sg may have it, look again" in lines)
+        assertTrue("the ask stays: $lines", "Ship the ledger first?" in lines && "2 drop" in lines)
+    }
+
+    @Test fun aReplyForAnAskNoLongerOnScreenDoesNotTouchTheOneThatIs() {
+        // He sent for the first ask, swiped to the second, and the first one's refusal comes in.
+        val t = tile(feed(first, second), pick = keySecond)
+        t.set("sentFor", Str(keyFirst))
+        t.set("sentMark", Num(5.0))
+        t.set("busy", Str(keyFirst))
+        t.fire("reply", answer("""{"ok": false, "r": "refused", "why": "not yours"}"""))
+        assertEquals("the keys of the ask on screen are live again", "", t.text("busy"))
+        val card = t.lines(program.root)
+        assertTrue("$card", "Which host runs the replay?" in card && "1 sg" in card)
+        assertEquals("the reason is in the headline, not on this ask's card", "refused: not yours", card.single { it.startsWith("refused") })
+        assertEquals("a tap now sends for the ask on screen only", """"id":"d2"""", Regex(""""id":"d\d"""").find(t.tap(program.root, "2 Sun").single())!!.value)
+    }
+
+    @Test fun anAnswerOfAnOlderSendThatComesLateChangesNothing() {
+        val t = tile(feed(first, second))
+        t.set("sentFor", Str(keyFirst))
+        t.set("sentMark", Num(5.0))
+        t.set("busy", Str(keyFirst))
+        t.fire("reply", answer("""{"ok": true, "r": "sent"}""", n = 4))
+        assertEquals("still waiting for its own answer", keyFirst, t.text("busy"))
+        assertTrue("${t.lines(program.root)}", "Ship the ledger first?" in t.lines(program.root))
+        assertEquals("", t.text("said"))
+    }
+
+    @Test fun anAnswerThatNeverComesFreesTheKeysAfterHalfAMinute() {
+        val t = tile(feed(first))
+        t.set("busy", Str(keyFirst))
+        t.set("busyAt", Num(now))
+        t.fire("now", Num(now + 10))
+        assertEquals("not yet", keyFirst, t.text("busy"))
+        t.fire("now", Num(now + 31))
+        assertEquals("", t.text("busy"))
+        assertTrue("${t.lines(program.root)}", "no answer: sg may have it, look again" in t.lines(program.root))
+    }
+
+    @Test fun nextAndTheSwipeSkipWithoutSendingAndWrapToTheFirst() {
+        val t = tile(feed(first, second))
+        val taps = t.tap(program.root, "next")
+        assertTrue("$taps", taps.none { it.startsWith("run") })
+        assertEquals(keySecond, t.text("pick"))
+        assertTrue("the skipped-to ask has its keys at once", "1 sg" in t.lines(program.root))
+        t.tap(program.root, "next")
+        assertEquals("wraps", keyFirst, t.text("pick"))
+        assertFalse("one ask has no next key", tile(feed(first)).hasKey(program.root, "next"))
+    }
+
+    @Test fun anOldFeedSaysHowOldAndAFeedWithErrorsSaysSo() {
+        val old = tile(feed(first, generated = now - 300)).lines(program.root)
+        assertTrue("$old", "as of 5m ago" in old)
+        val errors = tile(feed(first, errors = 2)).lines(program.root)
+        assertTrue("$errors", "2 unreadable" in errors)
+        val fresh = tile(feed(first)).lines(program.root)
+        assertTrue("no stale line on a fresh feed: $fresh", fresh.none { it.startsWith("as of") || it.endsWith("unreadable") })
+    }
+
+    @Test fun anSgThatDoesNotAnswerIsNeverABlankTile() {
+        val down = tile(Json.parse("""{"ok": false, "code": -1, "out": null}"""), pick = null).lines(program.root)
+        assertTrue("$down", "sg doesn't answer" in down && "no list to answer from" in down)
+        assertFalse("$down", "nothing waits on you" in down)
+        val loading = tile(Null, pick = null).lines(program.root)
+        assertTrue("loading is a quiet …: $loading", "…" in loading)
+        assertFalse("$loading", "no list to answer from" in loading || "nothing waits on you" in loading)
+        assertEquals("loading is not red", tile(Null, pick = null).colorOfText(program.root, "…"), tile(feed(first)).colorOfText(program.root, "TMS"))
+    }
+
+    @Test fun aReviewAskCarriesTheThinMarkAndOtherAsksDoNot() {
+        assertTrue("${tile(feed(ask("d1", "Read the plan", "aaaaaaaaaaaa", review = true))).lines(program.root)}", "read on reMarkable" in tile(feed(ask("d1", "Read the plan", "aaaaaaaaaaaa", review = true))).lines(program.root))
+        assertFalse("read on reMarkable" in tile(feed(first)).lines(program.root))
+    }
+
+    @Test fun theRemarkableLineNamesTheDocTheCountAndHowLongAgo() {
+        val row = """[{"src": "TMS", "doc": "Replay plan", "sent": ${(now - 7200).toLong()}, "review": 3}]"""
+        val lines = tile(feed(first, remarkable = row)).lines(program.root)
+        assertTrue("$lines", "On your reMarkable: Replay plan · 3 need a longer read" in lines)
+        assertTrue("$lines", "sent 2h ago" in lines)
+        val unsent = tile(feed(first, remarkable = """[{"src": "TMS", "doc": "Replay plan", "sent": null, "review": 1}]""")).lines(program.root)
+        assertTrue("$unsent", "On your reMarkable: Replay plan · 1 need a longer read" in unsent && unsent.none { it.startsWith("sent ") })
+    }
+
+    @Test fun noRemarkableRowNoRemarkableLine() {
+        assertTrue(tile(feed(first)).lines(program.root).none { it.startsWith("On your reMarkable") })
+        assertTrue(tile(feed(remarkable = """[{"src": "TMS", "doc": "Plan", "sent": null, "review": 2}]"""), pick = null).lines(program.root).any { it.startsWith("On your reMarkable") })
+    }
+}
