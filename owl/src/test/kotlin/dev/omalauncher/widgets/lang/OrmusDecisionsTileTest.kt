@@ -693,6 +693,16 @@ class OrmusDecisionsTileTest {
             "a syriac letter" to "\"send \\u0710\"",
             "a thaana letter" to "\"send \\u0780\"",
             "an nko letter" to "\"send \\u07ca\"",
+            "a cjk letter" to "\"send \\u65e5\"",
+            "a cyrillic look-alike a" to "\"s\\u0435nd\"",
+            "a greek omicron" to "\"d\\u03bfne\"",
+            "a fullwidth latin letter" to "\"send \\uff21\"",
+            "a modifier letter" to "\"send \\u02b0\"",
+            "a feminine ordinal" to "\"send \\u00aa\"",
+            "a mathematical letter" to "\"send \\ud835\\udc00\"",
+            "a micro sign" to "\"send \\u00b5\"",
+            "a fullwidth digit" to "\"send \\uff11\"",
+            "a mathematical digit" to "\"send \\ud835\\udfce\"",
         )
         for ((name, reply) in bad) {
             val t = armedOnScreen(raw("[${rawAsk(choices = replyVariant(reply))}]"))
@@ -704,10 +714,30 @@ class OrmusDecisionsTileTest {
     }
 
     @Test fun anOrdinaryReplyIsNotRefused() {
-        for (reply in listOf("Yes: ship it, as planned (café)", "日本語 ok", "say \\\"go\\\" now", "tab-free — dash", "1. first 2. second")) {
+        for (reply in listOf("Yes: ship it, as planned (café)", "Ship it: 100% (ok) #1 \\u2013 done", "emoji \\ud83d\\udc4d", "say \\\"go\\\" now", "tab-free — dash", "1. first 2. second")) {
             val t = tile(raw("[${rawAsk(choices = replyVariant("\"$reply\""))}]"), pick = null)
             assertTrue("$reply: ${t.lines(program.root)}", t.lines(program.root).any { it.startsWith("show") })
-            assertTrue("$reply is shown whole", t.lines(program.root).any { it == reply.replace("\\\"", "\"") })
+            assertTrue("$reply is shown whole", t.lines(program.root).any { it == Json.parse("\"$reply\"").let { v -> (v as Str).v } })
         }
+    }
+
+    @Test fun aLabelThatCouldLookLikeAnotherGivesNoLiveKeys() {
+        val bad = mapOf(
+            "a hangul filler" to "Hold\\u3164",
+            "a cyrillic look-alike" to "H\\u043eld",
+            "a leading space" to " Hold",
+            "a zero width space" to "Ho\\u200bld",
+            "a right-to-left letter" to "\\u05d0",
+        )
+        for ((name, label) in bad) {
+            val choices = """[{"n": 1, "label": "keep", "reply": "send keep"}, {"n": 2, "label": "$label", "reply": "send drop"}]"""
+            val t = armedOnScreen(raw("[${rawAsk(choices = choices)}]"))
+            val lines = t.lines(program.root)
+            assertTrue("$name: $lines", "label not shown: answer it in the terminal" in lines)
+            assertFalse("$name: no key", lines.any { it.startsWith("show") } || t.hasKey(program.root, "1 keep"))
+            assertTrue("$name: nothing sends", t.tapAll(program.root).none { it.startsWith("run") })
+        }
+        val noLabel = armedOnScreen(raw("[${rawAsk(choices = """[{"n": 1, "reply": "send keep"}]""")}]"))
+        assertTrue("a missing label is refused too: ${noLabel.lines(program.root)}", noLabel.tapAll(program.root).none { it.startsWith("run") } && noLabel.lines(program.root).none { it.startsWith("show") })
     }
 }
