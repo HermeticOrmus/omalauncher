@@ -569,12 +569,15 @@ class OrmusDecisionsTileTest {
         assertFalse("a reply is text, not a key", t.hasKey(program.root, "yes, ship it as planned") || t.hasKey(program.root, "1 keep yes, ship it as planned"))
     }
 
-    @Test fun aLongReplyIsCutWithAVisibleMarkAndAShortOneIsNot() {
-        val t = tile(feed(ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", labels = listOf("keep", "drop"), replies = listOf(long500, "ok"))), pick = null)
-        val lines = t.lines(program.root)
-        val shown = lines.single { it.startsWith("abcdefghij") }
-        assertTrue("cut, and marked: ${shown.length} chars", shown.length < 500 && shown.endsWith("…"))
-        assertTrue("a short reply is whole: $lines", "ok" in lines)
+    @Test fun aReplyIsDrawnWholeNeverCut() {
+        // He reads exactly what is sent in his name: a cut would hide the tail of what goes.
+        for (reply in listOf(long500, "r".repeat(130), "short one")) {
+            val t = tile(feed(ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", labels = listOf("keep", "drop"), replies = listOf(reply, "ok"))), pick = null)
+            val lines = t.lines(program.root)
+            assertTrue("${reply.length} chars whole, no mark: ${lines.filter { it.startsWith(reply.take(5)) }.map { it.length }}", reply in lines)
+            assertFalse("${reply.length}: no ellipsis anywhere in the reply", lines.single { it.startsWith(reply.take(5)) }.contains("…"))
+            assertFalse("${reply.length}: no maxLines on the reply text", t.textHasProp(program.root, reply, "maxLines"))
+        }
     }
 
     private fun replyCases() = mapOf(
@@ -617,6 +620,11 @@ class OrmusDecisionsTileTest {
             "a number" to """[{"n": 1, "label": "keep", "reply": "send keep"}, {"n": 2, "label": "drop", "reply": 5}]""",
             "empty" to """[{"n": 1, "label": "keep", "reply": "send keep"}, {"n": 2, "label": "drop", "reply": ""}]""",
             "null" to """[{"n": 1, "label": "keep", "reply": "send keep"}, {"n": 2, "label": "drop", "reply": null}]""",
+            "a newline" to """[{"n": 1, "label": "keep", "reply": "send keep"}, {"n": 2, "label": "drop", "reply": "line one\nline two"}]""",
+            "a tab" to """[{"n": 1, "label": "keep", "reply": "send keep"}, {"n": 2, "label": "drop", "reply": "a\tb"}]""",
+            "a control character" to """[{"n": 1, "label": "keep", "reply": "send keep"}, {"n": 2, "label": "drop", "reply": "a\u0001b"}]""",
+            "a C1 control" to """[{"n": 1, "label": "keep", "reply": "send keep"}, {"n": 2, "label": "drop", "reply": "a\u0085b"}]""",
+            "a line separator" to """[{"n": 1, "label": "keep", "reply": "send keep"}, {"n": 2, "label": "drop", "reply": "a\u2028b"}]""",
             "over 500" to """[{"n": 1, "label": "keep", "reply": "send keep"}, {"n": 2, "label": "drop", "reply": "${long500}${long500}"}]""",
         )
         for ((name, choices) in variants) {

@@ -185,6 +185,21 @@ internal class TileHost(
         }
     }
 
+    /** Whether the first Text reading [text] was given the property [prop] (a `maxLines` would be a cut). */
+    fun textHasProp(
+        nodes: List<WNode>,
+        text: String,
+        prop: String,
+    ): Boolean {
+        var found: Boolean? = null
+        budget.run {
+            visit(nodes, Env.root(this)) { n, env ->
+                if (found == null && n.kind == "Text" && ((n.props["text"]?.invoke(env) as? Str)?.v ?: "") == text) found = n.props.containsKey(prop)
+            }
+        }
+        return found ?: error("no Text reads that")
+    }
+
     /** The opacity of the first Box that has an opacity and reads [word], or null with none. */
     fun opacityOf(
         nodes: List<WNode>,
