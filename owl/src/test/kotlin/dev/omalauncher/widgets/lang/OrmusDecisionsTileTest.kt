@@ -271,4 +271,10 @@ class OrmusDecisionsTileTest {
         assertTrue("the choices can be read before they can be pressed: $lines", "1 keep" in lines && "2 drop" in lines)
         assertFalse("but they are not keys", t.hasKey(program.root, "1 keep") || t.hasKey(program.root, "2 drop"))
     }
+
+    @Test fun aFeedReadThatChangesTheRecommendationNeedsAShowTapBeforeAnyKeySends() {
+        val t = tile(feed(first))
+        t.set("f", feed(ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", recommended = 1)))
+        assertTrue("the keys were reordered under the thumb: ${t.lines(program.root)}", t.tapAll(program.root).none { it.startsWith("run") })
+    }
 }
