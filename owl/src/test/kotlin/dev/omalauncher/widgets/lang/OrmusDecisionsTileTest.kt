@@ -309,4 +309,20 @@ class OrmusDecisionsTileTest {
         t.set("f", feed(ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", recommended = 1)))
         assertTrue("the keys were reordered under the thumb: ${t.lines(program.root)}", t.tapAll(program.root).none { it.startsWith("run") })
     }
+
+    @Test fun heldIsNeitherSentNorARetryAndLeavesTheAskToTheTerminal() {
+        val t = tile(feed(first, second))
+        t.set("sentFor", Str(keyFirst))
+        t.set("sentMark", Num(5.0))
+        t.set("busy", Str(keyFirst))
+        t.set("busyAt", Num(now))
+        t.fire("reply", answer("""{"ok": false, "r": "held"}"""))
+        val lines = t.lines(program.root)
+        assertTrue("its own short line: $lines", "held: answer it in the terminal" in lines)
+        assertFalse("not the word for a send that went: $lines", "sent" in lines)
+        assertFalse("the ask is not kept with live keys that would send it again: $lines", "Ship the ledger first?" in lines || t.hasKey(program.root, "2 drop"))
+        assertTrue("no haptic tick for a send that did not confirm", t.actions.none { it.startsWith("haptic") })
+        assertTrue("and nothing was run again", t.actions.none { it.startsWith("run") })
+        assertTrue("the line is red, not the quiet color", t.colorOfText(program.root, "held: answer it in the terminal") != t.colorOfText(program.root, "TMS"))
+    }
 }
