@@ -325,4 +325,52 @@ class OrmusDecisionsTileTest {
         assertTrue("and nothing was run again", t.actions.none { it.startsWith("run") })
         assertTrue("the line is red, not the quiet color", t.colorOfText(program.root, "held: answer it in the terminal") != t.colorOfText(program.root, "TMS"))
     }
+
+    private fun raw(asks: String) = Json.parse("""{"ok": true, "code": 200, "out": {"generated": ${(now - 10).toLong()}, "errors": 0, "remarkable": [], "asks": $asks}}""")
+
+    private fun rawAsk(
+        sig: String = "\"aaaaaaaaaaaa\"",
+        choices: String = """[{"n": 1, "label": "keep"}, {"n": 2, "label": "drop"}]""",
+    ) = """{"src": "TMS", "id": "d1", "question": "Ship the ledger first?", "recommended": null, "sig": $sig, "review": false, "choices": $choices}"""
+
+    /** The ask on screen picked and armed as the show tap would, whatever its name is, so only the row's own faults can keep a key from sending. */
+    private fun armedOnScreen(f: Value): TileHost {
+        val t = tile(f, pick = null)
+        val name = (t.let("keys") as Lst).items[0] as Str
+        t.set("pick", name)
+        t.set("armed", name)
+        return t
+    }
+
+    @Test fun asksGivenAsAMapIsUnreadableNotAnAllClear() {
+        val lines = tile(raw("""{"d1": 1}"""), pick = null).lines(program.root)
+        assertFalse("a false all-clear: $lines", "nothing waits on you" in lines)
+        assertTrue("$lines", "no list to answer from" in lines)
+    }
+
+    @Test fun anAskWithNoChoicesShowsTheQuestionAWhyAndNoKeys() {
+        for (choices in listOf("[]", """{"1": "keep"}""")) {
+            val t = armedOnScreen(raw("[${rawAsk(choices = choices)}]"))
+            val lines = t.lines(program.root)
+            assertTrue("$choices: $lines", "Ship the ledger first?" in lines && "no choices: answer it in the terminal" in lines)
+            assertFalse("$choices: no key to press", t.hasKey(program.root, "show") || t.hasKey(program.root, "1 keep"))
+            assertTrue("$choices", t.tapAll(program.root).none { it.startsWith("run") })
+        }
+    }
+
+    @Test fun anAskWithNoSigHasNoAnswerKeysAndSendsNothing() {
+        for (sig in listOf("null", "\"\"")) {
+            val t = armedOnScreen(raw("[${rawAsk(sig = sig)}]"))
+            val lines = t.lines(program.root)
+            assertTrue("$sig: $lines", "no signature: answer it in the terminal" in lines)
+            assertFalse("$sig: no key at all", t.hasKey(program.root, "1 keep") || t.hasKey(program.root, "2 drop"))
+            assertTrue("$sig", t.tapAll(program.root).none { it.startsWith("run") })
+        }
+    }
+
+    @Test fun twoChoicesWithTheSameNumberDrawOneKeyForIt() {
+        val t = armedOnScreen(raw("""[${rawAsk(choices = """[{"n": 1, "label": "keep"}, {"n": 1, "label": "also keep"}, {"n": 2, "label": "drop"}]""")}]"""))
+        assertTrue("${t.lines(program.root)}", t.hasKey(program.root, "1 keep") && t.hasKey(program.root, "2 drop"))
+        assertFalse("a second key that sends 1 again", t.hasKey(program.root, "1 also keep"))
+    }
 }
