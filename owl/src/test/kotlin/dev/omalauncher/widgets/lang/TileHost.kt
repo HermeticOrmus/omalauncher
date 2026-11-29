@@ -239,6 +239,17 @@ internal class TileHost(
         return out
     }
 
+    /** A drag of [dx] dp along an element with onDrag (what its handler reads as `dx`). */
+    fun drag(
+        nodes: List<WNode>,
+        dx: Double,
+    ) {
+        settle()
+        var hit = 0
+        budget.run { visit(nodes, Env.root(this)) { n, env -> n.handlers["onDrag"]?.let { hit++; it.run.invoke(env, listOf(Num(dx), Num(0.0), Num(0.0), Num(0.0))) } } }
+        assertTrue("$hit elements take a drag", hit >= 1)
+    }
+
     /** The opacity of the first Box that has an opacity and reads [word], or null with none. */
     fun opacityOf(
         nodes: List<WNode>,

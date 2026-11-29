@@ -753,23 +753,35 @@ class OrmusDecisionsTileTest {
         java.io.File("src/test/resources/sg-readable.txt").readLines().filterNot { it.startsWith("#") || it.isBlank() }.map { it.trim().toInt(16) }.toSet()
     }
 
-    private fun tilePattern() = Regex((tile(feed(first)).let { it.text("badChars") }))
+    private fun tilePattern(name: String = "badChars") = Regex(tile(feed(first)).text(name))
+
+    @Test fun theListOfSgsCodePointsIsTheOneItsHeaderDescribes() {
+        val lines = java.io.File("src/test/resources/sg-readable.txt").readLines()
+        val header = lines.filter { it.startsWith("#") }.joinToString("\n")
+        val body = lines.filterNot { it.startsWith("#") }.joinToString("") { it + "\n" }
+        val sha = java.security.MessageDigest.getInstance("SHA-256").digest(body.toByteArray()).joinToString("") { "%02x".format(it) }
+        assertTrue("the header names the sha256 of the body ($sha): regenerate with gen-sg-readable.py\n$header", sha in header)
+        assertTrue("and the ormus-feeds commit it was made from: $header", Regex("ormus-feeds [0-9a-f]{40}").containsMatchIn(header))
+        assertFalse("sg refuses the null notehead", 0x1D159 in sgReadable)
+    }
 
     @Test fun theTilesPatternRefusesEveryCodePointSgRefuses() {
         // sg's rule is the allow-list `readable` (ormus-feeds feeds/decisions.py); sg-readable.txt lists every code point it
         // accepts (gen-sg-readable.py next to it). The tile must accept nothing sg refuses.
-        val bad = tilePattern()
-        val letsThrough = ArrayList<String>()
-        for (cp in 0..0x10FFFF) {
-            if (cp in 0xD800..0xDFFF || cp in sgReadable) continue
-            if (!bad.containsMatchIn("x" + String(Character.toChars(cp)) + "x")) letsThrough += "U+%04X %s".format(cp, Character.getName(cp))
+        for (name in listOf("badChars", "replyBad", "labelBad")) {
+            val bad = tilePattern(name)
+            val letsThrough = ArrayList<String>()
+            for (cp in 0..0x10FFFF) {
+                if (cp in 0xD800..0xDFFF || cp in sgReadable) continue
+                if (!bad.containsMatchIn("x" + String(Character.toChars(cp)) + "x")) letsThrough += "U+%04X %s".format(cp, Character.getName(cp))
+            }
+            assertTrue("$name: ${letsThrough.size} code points sg refuses that the tile lets through: ${letsThrough.take(400)}", letsThrough.isEmpty())
         }
-        assertTrue("${letsThrough.size} code points sg refuses that the tile lets through: ${letsThrough.take(400)}", letsThrough.isEmpty())
     }
 
     @Test fun theTileRefusesWhatSgWillRefuseAndAllowsWhatSgAllows() {
         val bad = tilePattern()
-        assertTrue("the null notehead draws as nothing: sg will refuse it too", bad.containsMatchIn("x\uD834\uDD59x"))
+        assertTrue("the null notehead draws as nothing: sg refuses it too", bad.containsMatchIn("x\uD834\uDD59x"))
         for (c in "\u00aa\u00ba\u00b5") assertFalse("U+%04X is allowed (Spanish ordinals, micro)".format(c.code), bad.containsMatchIn("x${c}x"))
         val everyday = "¿¡«»“”‘’‚„–—…€£\$¢°•·×÷±§¶©®™ñÑáéíóúüÁÉÍÓÚÜçÇàèìòùâêîôûäëïöÿ@#%&*()[]{}<>|~^_+=:;,.!?'\"/`¨´¸ªº¹²³½¼¾"
         for (c in everyday) assertFalse("$c is everyday text", bad.containsMatchIn("x${c}x"))
@@ -808,5 +820,48 @@ class OrmusDecisionsTileTest {
         val model = LayoutModel(t, program)
         model.hits(324, 206.0)
         assertTrue("a maxLines cut is reported: ${model.cuts.map { it.take(10) }}", model.cuts.isEmpty())
+    }
+
+    private val third = ask("d3", "Who reviews it?", "cccccccccccc", labels = listOf("Ana", "Luis"))
+
+    @Test fun aDragCutOffByACardChangeDoesNotMoveOrTurnTheNextCard() {
+        // When the card changes, the keyed group drops the drag Box and no end or cancel of the drag ever runs.
+        val t = tile(feed(first, second, third), pick = keyFirst, armed = null)
+        t.drag(program.root, -90.0)
+        assertEquals(-90.0, (t.let("dragX") as Num).v, 0.0)
+        t.set("f", feed(second, third))
+        t.lines(program.root)
+        assertEquals("the new card is not drawn shifted: the drag was for the old one", 0.0, (t.let("dragX") as Num).v, 0.0)
+        t.drag(program.root, 10.0)
+        t.dragEnd(program.root, vx = 0.0)
+        assertEquals("a small drag on the new card does not turn it", keySecond, t.text("pick"))
+    }
+
+    @Test fun aLongLabelOnAnAskWhoseReplyIsRefusedIsDrawnWholeToo() {
+        val label = "l".repeat(120)
+        val t = tile(feed(ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", labels = listOf(label, "drop"), replies = listOf("-rf", "ok"))), pick = null)
+        assertTrue("the ask has no keys: ${t.lines(program.root)}", t.lines(program.root).any { it == "reply not shown: answer it in the terminal" })
+        assertFalse("no maxLines on the plain label", t.textHasProp(program.root, "1 $label", "maxLines"))
+        val model = LayoutModel(t, program)
+        model.hits(324, 206.0)
+        assertTrue("nothing cut: ${model.cuts.map { it.take(10) }}", model.cuts.isEmpty())
+    }
+
+    @Test fun aLongQuestionIsDrawnWholeBecauseTheCardScrolls() {
+        val question = "q".repeat(2000)
+        val t = tile(feed(ask("d1", question, "aaaaaaaaaaaa")), pick = null)
+        assertTrue(question in t.lines(program.root))
+        assertFalse("no maxLines on the question", t.textHasProp(program.root, question, "maxLines"))
+        val model = LayoutModel(t, program)
+        model.hits(324, 206.0)
+        assertTrue("nothing cut: ${model.cuts.map { it.take(10) }}", model.cuts.isEmpty())
+    }
+
+    @Test fun anAskThatGetsANewSigStaysOnScreenButNotArmed() {
+        val t = tile(feed(first, second), pick = keySecond, armed = keySecond)
+        t.clock = 5.0
+        t.set("f", feed(first, ask("d2", "Which host runs the replay?", "dddddddddddd", labels = listOf("sg", "Sun", "Mars"))))
+        assertEquals("the same ask, in its new version", "TMS|d2|dddddddddddd|0", t.text("pick"))
+        assertTrue("it changed, so it needs a new show tap: ${t.lines(program.root)}", t.lines(program.root).any { it.startsWith("show") } && !t.hasKey(program.root, "1 sg"))
     }
 }
