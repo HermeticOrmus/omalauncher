@@ -355,7 +355,7 @@ class OrmusDecisionsTileTest {
             val t = armedOnScreen(raw("[${rawAsk(choices = choices)}]"))
             val lines = t.lines(program.root)
             assertTrue("$choices: $lines", "Ship the ledger first?" in lines && "no choices: answer it in the terminal" in lines)
-            assertFalse("$choices: no key to press", t.hasKey(program.root, "show") || t.hasKey(program.root, "1 keep"))
+            assertFalse("$choices: no key to press: $lines", lines.any { it.startsWith("show") } || t.hasKey(program.root, "1 keep"))
             assertTrue("$choices", t.tapAll(program.root).none { it.startsWith("run") })
         }
     }
@@ -420,5 +420,27 @@ class OrmusDecisionsTileTest {
         assertEquals("nothing went busy", "", t.text("busy"))
         t.clock = 11.0
         assertEquals("a tap meant as one sends", 1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
+    }
+
+    @Test fun anArmedAskThatLeavesTheScreenIsNotLiveWhenItComesBack() {
+        val d1 = ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa")
+        val d2 = ask("d2", "Which host runs the replay?", "bbbbbbbbbbbb")
+        val t = tile(feed(d1, d2), pick = null)
+        t.tap(program.root, "show 1 · 2")
+        t.clock += 1.0
+        assertTrue("d1 is armed: ${t.lines(program.root)}", t.hasKey(program.root, "1 keep"))
+        t.set("f", feed(d2))
+        assertEquals("the card the feed leaves is the new one", "TMS|d2|bbbbbbbbbbbb|0", t.text("pick"))
+        assertFalse("d2 is drawn but not armed: ${t.lines(program.root)}", t.hasKey(program.root, "1 keep") || t.hasKey(program.root, "2 drop"))
+        t.set("f", feed(d1, d2))
+        assertEquals("the card has not jumped back to d1", "TMS|d2|bbbbbbbbbbbb|0", t.text("pick"))
+        assertTrue("and nothing is live: ${t.lines(program.root)}", t.tapAll(program.root).none { it.startsWith("run") })
+        assertFalse(t.hasKey(program.root, "1 keep") || t.hasKey(program.root, "2 drop"))
+    }
+
+    @Test fun badListIsNotADeadFeed() {
+        val lines = tile(raw("""{"d1": 1}"""), pick = null).lines(program.root)
+        assertTrue("$lines", "no list to answer from" in lines)
+        assertFalse("the feed answered, so sg is not silent: $lines", "sg doesn't answer" in lines)
     }
 }
