@@ -75,14 +75,17 @@ widget "decisions" {
     }
   }
   // A send whose answer never comes (the shell died, the run timed out without a word) would keep every key dead:
-  // the second tick of the minute clock after the tap frees them and says so. The clock ticks on minute boundaries, so the
-  // first tick can come an instant after the tap: 90 s is never before 60 s, and above ssh's own timeouts.
+  // the first minute-boundary tick 90 s or more after the tap frees them and says so. The clock ticks on minute boundaries,
+  // so a tick can come an instant after the tap; `now` is also re-read between ticks (refresh(), a haptic), and such a read
+  // is not a tick, so only a multiple of 60 counts. 90 s is above ssh's own timeouts.
   on now {
-    if busy != "" && now - busyAt >= 90 {
+    if busy != "" && now % 60 == 0 && now - busyAt >= 90 {
       saidFor = busy
       busy = ""
       busyN = 0
       said = "no answer: sg may have it, look again"
+      // The notice counts its age from now, not from the tap: the headline shows it only while it is fresh.
+      busyAt = now
     }
   }
 
@@ -167,7 +170,10 @@ widget "decisions" {
             // Only the ask on screen and armed, by its name now: a feed read can put another one here before the next draw.
             let k = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
             if time < armedAt {
+              // The frame clock restarted since the show tap: nothing is sent, and he is told why the keys went.
               armed = ""
+              said = "tap show again"
+              saidFor = k
             } else if busy == "" && k == pick && k == armed && c.sig != null && c.sig != "" && time - armedAt >= 0.7 {
               busy = k
               busyN = o.n
@@ -236,8 +242,8 @@ widget "decisions" {
           fill: width
           onTap: {
             let k = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
-            // The arm time first: while it is still in the future a `when` would take the arming back.
             armedAt = time
+            said = ""
             pick = k
             armed = k
           }
