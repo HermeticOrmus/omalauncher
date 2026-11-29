@@ -21,6 +21,9 @@ widget "decisions" {
   // ask that left, or for the empty screen, cannot answer the ask that arrives.
   state pick = ""
   state armed = ""
+  // When (`time`, seconds) the show tap armed it: a key tapped less than 0.7 s later does nothing, a second net beneath the
+  // layout (a double tap's second tap lands on a key only after the keys are drawn, and by then it is a mistake).
+  state armedAt = -100
   state dragX = 0
   state busy = ""
   state busyN = 0
@@ -155,7 +158,7 @@ widget "decisions" {
           onTap: {
             // Only the ask on screen and armed, by its name now: a feed read can put another one here before the next draw.
             let k = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
-            if busy == "" && k == pick && k == armed && c.sig != null && c.sig != "" {
+            if busy == "" && k == pick && k == armed && c.sig != null && c.sig != "" && time - armedAt >= 0.7 {
               busy = k
               busyN = o.n
               sentFor = k
@@ -225,6 +228,7 @@ widget "decisions" {
             let k = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
             pick = k
             armed = k
+            armedAt = time
           }
           Key { word: "show ${join(range(len(ordered)).map(i => "${i + 1}"), " · ")}"; strong: true }
         }

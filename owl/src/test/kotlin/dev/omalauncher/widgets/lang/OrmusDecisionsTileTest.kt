@@ -247,6 +247,7 @@ class OrmusDecisionsTileTest {
         val t = tile(feed(first, second), pick = keyFirst, armed = null)
         t.tap(program.root, "show 1 · 2")
         assertTrue("${t.lines(program.root)}", t.hasKey(program.root, "2 drop"))
+        t.clock += 1.0
         assertEquals(1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
     }
 
