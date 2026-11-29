@@ -8,6 +8,14 @@ Dates are when the build was uploaded to Play.
 
 What this fork adds to the release below it; none of it is in the Play build.
 
+- A decisions tile (`32-decisions.owl`) for the questions his orchestrator agents queue (the TMS orchestrator first). It reads
+  sg's decisions feed and shows one ask at a time, oldest first: the source, the question, and one key per choice, the
+  recommended one first and in gold. A tap runs sg's `decide` tool over ssh with `{src, id, n, sig}` on stdin, so the
+  phone sends a choice's number and never text; the key shows busy until sg answers, "sent" moves to the next ask, a
+  changed or gone ask says so in one line, and a refusal or failure keeps the ask with its reason. A reply for an ask no
+  longer on screen is not drawn on the one that is. Next or a swipe skips without answering. A thin mark says "read on
+  reMarkable" on an ask that wants a longer read, and a line at the bottom names the document waiting on the reMarkable.
+  It is seeded with the other Ormus widgets and not placed on the home screen.
 - The kiosk opens the agent it starts in Mercurio, on its terminal's watch view, instead of attaching the launcher's own
   `ssh … hc attach` terminal, and a session that did not start shows its reason in the tile's header, not as a
   notification. It reads sg's link and tailnet names for Mercurio from the sessions feed, every ten minutes. After a start the tile

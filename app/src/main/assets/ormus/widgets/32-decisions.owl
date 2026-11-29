@@ -1,0 +1,240 @@
+widget "decisions" {
+  page: 2
+  order: 3
+  size: 6x4
+  minSize: 4x3
+
+  meta { owl: 13; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, oldest first. One key per choice, the recommended one first and in gold; a tap sends that choice to sg's decide tool, which sends the choice to the orchestrator. The phone sends a choice's number, never text. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.0"; license: "MIT"; category: "productivity" }
+
+  // sg's decisions feed (ormus-feeds): the open asks of each orchestrator and the documents on the reMarkable. It is
+  // read-only; an answer goes through the decide tool below, which checks it all again.
+  source f = http("https://sg.tailb43a3a.ts.net/feeds/decisions.json") every 60s json timeout 20s status
+  source now = clock every 1m
+
+  // One answer at a time. An ask is named by `src|id|sig`: the sig changes when the orchestrator rewrites the question
+  // or its choices, so a key drawn for the old text never sends under the new one, and a reply is read only for the
+  // ask it was sent for. `busy` is that name while a key is on its way, `busyN` the choice sent, `busyAt` when (clock
+  // seconds), `sentFor` the ask of the last send and `sentMark` the number its reply carries back.
+  state pick = ""
+  state dragX = 0
+  state busy = ""
+  state busyN = 0
+  state busyAt = 0
+  state sentFor = ""
+  state sentMark = 0
+  state reply = ""
+  // The line about the last send, and the ask it is about: the card shows it only for that ask.
+  state said = ""
+  state saidFor = ""
+  // Asks the decide tool took, or said are changed or gone: hidden at once, whatever the feed lists until its next read.
+  state closed = []
+
+  // The decide tool over SSH, as the comms tile's reply tool: the answer is JSON on stdin, so no shell on the way reads
+  // it as code. What comes back is read whole, then wrapped as {"n": a number of its own, "r": the tool's answer or
+  // null, "x": ssh's exit code}: two equal answers in a row still count as two, and a dropped ssh is still JSON.
+  on reply {
+    let got = parseJson(value ?? "")
+    // Another send's answer, late: the last send's own answer is still to come, so this one changes nothing.
+    let late = sentMark > 0 && got != null && got.n != null && got.n != sentMark
+    let r = !late && got != null && got.r != null && got.r.ok != null ? got.r : null
+    if !late {
+      let out = r == null ? "" : (r.r ?? "")
+      saidFor = sentFor
+      busy = ""
+      busyN = 0
+      dragX = 0
+      if r != null && r.ok {
+        haptic()
+        said = "sent"
+        closed = take(flatten([[sentFor], closed]), 40)
+      } else {
+        // No answer (ssh dropped, or sg printed nothing) is never "nothing was sent": the choice may have gone. The ask
+        // stays, and a second tap is safe: the tool answers "gone" for a decision it already has.
+        said = r == null ? "no answer: sg may have it, look again" : out == "changed" ? "it changed: the new one is next" : out == "gone" ? "already answered or closed" : out == "refused" ? "refused: ${r.why ?? "sg said no"}" : "did not go through: ${r.why ?? "look again"}"
+        if out == "changed" || out == "gone" {
+          closed = take(flatten([[sentFor], closed]), 40)
+        }
+      }
+      refresh()
+    }
+  }
+  // A send whose answer never comes (the shell died, the run timed out without a word) would keep every key dead:
+  // after half a minute the next tick of the clock frees them and says so.
+  on now {
+    if busy != "" && now - busyAt >= 30 {
+      saidFor = busy
+      busy = ""
+      busyN = 0
+      said = "no answer: sg may have it, look again"
+    }
+  }
+
+  let decideSsh = "ssh -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 sg projects/ormus-feeds/bin/decide -"
+
+  let listed = f != null && f.ok && f.out != null && f.out.asks != null
+  let data = listed ? f.out : null
+  // The feed lists the open asks oldest first; what was just answered or found gone is left out.
+  let asks = listed ? data.asks.filter(a => (indexOf(closed, "${a.src}|${a.id}|${a.sig}") ?? -1) < 0) : []
+  let keys = asks.map(a => "${a.src}|${a.id}|${a.sig}")
+  let found = indexOf(keys, pick)
+  let pinned = found != null && found >= 0
+  let at = pinned ? found : 0
+  let card = len(asks) > 0 ? asks[at] : null
+  // The first ask is picked as the list comes in. After an answer the pick points at nothing, so the next ask shows with
+  // one key to pick it: a second tap meant for the ask that left cannot answer this one.
+  when pick == "" && len(keys) > 0 {
+    pick = keys[0]
+  }
+  let nextAt = at + 1 < len(keys) ? at + 1 : 0
+
+  let lag = data != null && now != null && data.generated != null && now - data.generated > 180
+  let down = f != null && data == null
+  let fresh = now == null || now - busyAt < 120
+  // The headline's right side, in order: the feed's trouble, then how the last answer went when its ask is not on screen.
+  let away = said != "" && fresh && (card == null || saidFor != "${card.src}|${card.id}|${card.sig}")
+  let trouble = down || lag || (data != null && (data.errors ?? 0) > 0)
+  let status = f == null ? "…" : down ? "sg doesn't answer" : lag ? "as of ${floor((now - data.generated) / 60)}m ago" : data != null && (data.errors ?? 0) > 0 ? "${data.errors} unreadable" : away ? said : ""
+
+  let rm = data != null && len(data.remarkable ?? []) > 0 ? data.remarkable[0] : null
+  let rmAgo = rm == null || rm.sent == null || now == null ? "" : "sent ${fmtAgo(rm.sent, now)} ago"
+
+  // The choices as they are drawn: the recommended one first.
+  let choices = card == null ? [] : card.choices ?? []
+  let ordered = card == null ? [] : flatten([choices.filter(o => o.n == card.recommended), choices.filter(o => o.n != card.recommended)])
+  // Keys side by side when each numbered label fits its share of the width (about 9 dp a character at 15 sp).
+  let per = max(6, floor(((tileWidth ?? 360) - 40) / max(1, len(ordered)) / 9) - 3)
+  let side = len(ordered) <= 3 && all(ordered, o => len(o.label) + 2 <= per)
+
+  component Key(word, strong = false) {
+    Box {
+      fill: width
+      padding: [14, 12]
+      radius: 8 * corners
+      background: strong ? accent : alpha(foreground, 0.09)
+      Text { text: word; fontSize: 15; bold: true; align: center; maxLines: 2; color: strong ? background : foreground }
+    }
+  }
+
+  // One choice, numbered as the feed numbers it. It sends the ask's src, id and sig and that number: the label is for
+  // reading, the text of the answer is sg's.
+  component Answer(c, o, strong) {
+    Box {
+      fill: width
+      onTap: {
+        // Only the ask on screen, by its name now: a feed read can put another one here before the next draw.
+        let k = "${c.src}|${c.id}|${c.sig}"
+        if busy == "" && k == pick {
+          busy = k
+          busyN = o.n
+          sentFor = k
+          sentMark = 1 + int(random(1000000000))
+          busyAt = now ?? 0
+          said = ""
+          reply = run("r=$(printf %s ${sh(toJson({src: c.src, id: c.id, n: o.n, sig: c.sig}))} | ${decideSsh}); x=$?; [ -n \"$r\" ] || r=null; printf '{\"n\":%s,\"r\":%s,\"x\":%s}' ${sentMark} \"$r\" $x")
+        }
+      }
+      Key { word: busy == "${c.src}|${c.id}|${c.sig}" && busyN == o.n ? "…" : "${o.n} ${o.label}"; strong: strong }
+    }
+  }
+
+  component Card(c) {
+    Column {
+      gap: 6
+      padding: [12, 10]
+      radius: 14 * corners
+      background: alpha(foreground, 0.07)
+      Row {
+        gap: 8
+        align: center
+        Text { text: c.src; fontSize: 12; color: muted; weight: 1; maxLines: 1 }
+        Text { text: len(asks) > 1 ? "${at + 1} of ${len(asks)}" : ""; fontSize: 12; color: muted; maxLines: 1 }
+      }
+      Text { text: c.question; fontSize: 16; bold: true; maxLines: 8 }
+      if c.review {
+        // A thin mark: this one is better read on the reMarkable.
+        Row {
+          gap: 6
+          align: center
+          Box { width: 2; height: 12; background: muted }
+          Text { text: "read on reMarkable"; fontSize: 12; color: muted; maxLines: 1 }
+        }
+      }
+      if !pinned {
+        // The ask came in under the thumb, not by his hand: one tap picks it, and its keys show.
+        Box {
+          fill: width
+          onTap: pick = "${c.src}|${c.id}|${c.sig}"
+          Key { word: "show ${join(range(len(ordered)).map(i => "${i + 1}"), " · ")}"; strong: true }
+        }
+      } else if side {
+        Row {
+          gap: 8
+          for o, i in ordered key "${o.n}" {
+            Answer { c: c; o: o; strong: c.recommended != null && o.n == c.recommended; weight: 1 }
+          }
+        }
+      } else {
+        Column {
+          gap: 6
+          for o, i in ordered key "${o.n}" {
+            Answer { c: c; o: o; strong: c.recommended != null && o.n == c.recommended }
+          }
+        }
+      }
+      if said != "" && saidFor == "${c.src}|${c.id}|${c.sig}" {
+        Text { text: said; fontSize: 13; color: said == "sent" ? foreground : red; maxLines: 2 }
+      }
+      if len(asks) > 1 {
+        Box {
+          fill: width
+          padding: [6, 8]
+          onTap: pick = keys[nextAt]
+          Text { text: "next"; fontSize: 13; color: muted; align: center; maxLines: 1 }
+        }
+      }
+    }
+  }
+
+  Column {
+    gap: 8
+    Row {
+      align: center
+      Text { text: len(asks) == 0 ? "decisions" : len(asks) == 1 ? "1 waits on you" : "${len(asks)} wait on you"; font: serif; fontSize: 20; bold: false; color: len(asks) > 0 ? red : foreground; weight: 1; maxLines: 1 }
+      Text { text: status; fontSize: 12; color: trouble ? red : muted; maxLines: 1 }
+    }
+    if card == null {
+      Text { text: listed ? "nothing waits on you" : f == null ? "" : "no list to answer from"; fontSize: 15; color: listed ? accent : red; maxLines: 1 }
+    } else {
+      // Swipe sideways for the next ask or the one before. The card follows the finger a little and springs back;
+      // a pull past 70 dp, or a flick, turns it. Nothing is sent by a swipe.
+      Box {
+        drag: horizontal
+        onDrag: dragX = dragX + dx
+        onDragEnd: {
+          let n = len(keys)
+          if n > 1 && (dragX < -70 || vx < -600) && at < n - 1 {
+            pick = keys[at + 1]
+            haptic()
+          } else if n > 1 && (dragX > 70 || vx > 600) && at > 0 {
+            pick = keys[at - 1]
+            haptic()
+          }
+          dragX = 0
+        }
+        offset: [dragX * 0.6, 0]
+        opacity: 1 - min(0.5, abs(dragX) / 400)
+        animate offset: spring()
+        animate opacity: tween(150ms, "out")
+        Card { c: card }
+      }
+    }
+    if rm != null {
+      Row {
+        gap: 8
+        align: center
+        Text { text: "On your reMarkable: ${rm.doc} · ${rm.review} need a longer read"; fontSize: 12; color: muted; weight: 1; maxLines: 2 }
+        Text { text: rmAgo; fontSize: 12; color: muted; maxLines: 1 }
+      }
+    }
+  }
+}

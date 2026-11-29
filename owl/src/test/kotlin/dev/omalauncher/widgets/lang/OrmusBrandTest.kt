@@ -45,7 +45,7 @@ class OrmusBrandTest {
 
     // Where red may appear: the widgets with a state to name (a feed that did not answer or a calendar it could not read, an agent or a chat that needs him,
     // an invoice late, a limit full). Not a whole-line cue list, which breaks on every reworded message.
-    private val mayBeRed = setOf("10-sessions", "11-board-", "12-comms", "13-comms-", "15-waiting", "16-projects", "30-mercurio", "31-needs", "45-kiosk", "50-pass", "70-fleet", "72-usage", "75-raven", "77-prs", "80-today")
+    private val mayBeRed = setOf("10-sessions", "11-board-", "12-comms", "13-comms-", "15-waiting", "16-projects", "30-mercurio", "31-needs", "32-decisions", "45-kiosk", "50-pass", "70-fleet", "72-usage", "75-raven", "77-prs", "80-today")
 
     @Test fun redOnlyMarksNeedsYouAndErrorsAndBlueOnlyAWorkingAgent() {
         for (file in widgets()) for ((i, line) in code(file).withIndex()) for (value in colorsOf(line)) {
@@ -56,7 +56,7 @@ class OrmusBrandTest {
 
     // The sessions tile has no strong key since it stopped answering agents (Ormus, 2026-11-26): its one key opens Mercurio.
     @Test fun theStrongKeyOfACardIsTheOneGoldFillAndItsTextReadsOnIt() {
-        for (name in listOf("12-comms.owl", "31-needs.owl")) {
+        for (name in listOf("12-comms.owl", "31-needs.owl", "32-decisions.owl")) {
             val text = java.io.File(dir, name).readText()
             assertTrue("$name: strong key is gold", text.contains("background: strong ? accent : alpha(foreground, 0.09)"))
             assertTrue("$name: the text on gold is the ground", text.contains("color: strong ? background : foreground"))
@@ -64,7 +64,7 @@ class OrmusBrandTest {
     }
 
     @Test fun oneGoldElementAViewTheScreensAndTilesShowOneCardOneHeaderAndTheTopRow() {
-        for (name in listOf("10-sessions.owl", "12-comms.owl", "31-needs.owl")) {
+        for (name in listOf("10-sessions.owl", "12-comms.owl", "31-needs.owl", "32-decisions.owl")) {
             val calls = java.io.File(dir, name).readLines().filterNot { it.trimStart().startsWith("//") }.count { Regex("""\bNeedCard \{|\bCard \{""").containsMatchIn(it) }
             assertTrue("$name: one card in focus at a time, so one gold key (found $calls card calls)", calls <= 2)
         }
