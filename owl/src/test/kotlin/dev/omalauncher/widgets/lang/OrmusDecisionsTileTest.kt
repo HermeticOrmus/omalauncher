@@ -22,8 +22,9 @@ class OrmusDecisionsTileTest {
         recommended: Int? = null,
         review: Boolean = false,
         labels: List<String> = listOf("keep", "drop"),
+        replies: List<String> = labels.map { "send $it" },
     ) = """{"src": "TMS", "id": "$id", "question": "$question", "recommended": ${recommended ?: "null"}, "sig": "$sig",
-        "review": $review, "choices": [${labels.mapIndexed { i, l -> """{"n": ${i + 1}, "label": "$l"}""" }.joinToString(",")}]}"""
+        "review": $review, "choices": [${labels.mapIndexed { i, l -> """{"n": ${i + 1}, "label": "$l", "reply": "${replies[i]}"}""" }.joinToString(",")}]}"""
 
     private fun feed(
         vararg asks: String,
@@ -368,7 +369,7 @@ class OrmusDecisionsTileTest {
 
     private fun rawAsk(
         sig: String = "\"aaaaaaaaaaaa\"",
-        choices: String = """[{"n": 1, "label": "keep"}, {"n": 2, "label": "drop"}]""",
+        choices: String = """[{"n": 1, "label": "keep", "reply": "send keep"}, {"n": 2, "label": "drop", "reply": "send drop"}]""",
     ) = """{"src": "TMS", "id": "d1", "question": "Ship the ledger first?", "recommended": null, "sig": $sig, "review": false, "choices": $choices}"""
 
     /** The ask on screen picked and armed as the show tap would, whatever its name is, so only the row's own faults can keep a key from sending. */
@@ -407,7 +408,7 @@ class OrmusDecisionsTileTest {
     }
 
     @Test fun twoChoicesWithTheSameNumberDrawOneKeyForIt() {
-        val t = armedOnScreen(raw("""[${rawAsk(choices = """[{"n": 1, "label": "keep"}, {"n": 1, "label": "also keep"}, {"n": 2, "label": "drop"}]""")}]"""))
+        val t = armedOnScreen(raw("""[${rawAsk(choices = """[{"n": 1, "label": "keep", "reply": "send keep"}, {"n": 1, "label": "also keep", "reply": "send also keep"}, {"n": 2, "label": "drop", "reply": "send drop"}]""")}]"""))
         assertTrue("${t.lines(program.root)}", t.hasKey(program.root, "1 keep") && t.hasKey(program.root, "2 drop"))
         assertFalse("a second key that sends 1 again", t.hasKey(program.root, "1 also keep"))
     }
@@ -553,5 +554,78 @@ class OrmusDecisionsTileTest {
         val quiet = body.filter { it.contains("quiet") }
         assertTrue("quiet is read: $quiet", quiet.isNotEmpty())
         assertTrue("size, padding and text props never depend on quiet: $quiet", quiet.all { it.trimStart().startsWith("opacity:") })
+    }
+
+    private val long500 = "abcdefghij".repeat(50)
+
+    @Test fun eachChoiceShowsItsReplyReadOnlyBeforeAndAfterTheShowTap() {
+        val t = tile(feed(ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", labels = listOf("keep", "drop"), replies = listOf("yes, ship it as planned", "no, hold the ledger"))), pick = null)
+        val before = t.lines(program.root)
+        assertTrue("both replies are read before the show tap: $before", "yes, ship it as planned" in before && "no, hold the ledger" in before)
+        t.tap(program.root, "show 1 · 2")
+        t.clock = 1.0
+        val after = t.lines(program.root)
+        assertTrue("and after it: $after", "yes, ship it as planned" in after && "no, hold the ledger" in after)
+        assertFalse("a reply is text, not a key", t.hasKey(program.root, "yes, ship it as planned") || t.hasKey(program.root, "1 keep yes, ship it as planned"))
+    }
+
+    @Test fun aLongReplyIsCutWithAVisibleMarkAndAShortOneIsNot() {
+        val t = tile(feed(ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", labels = listOf("keep", "drop"), replies = listOf(long500, "ok"))), pick = null)
+        val lines = t.lines(program.root)
+        val shown = lines.single { it.startsWith("abcdefghij") }
+        assertTrue("cut, and marked: ${shown.length} chars", shown.length < 500 && shown.endsWith("…"))
+        assertTrue("a short reply is whole: $lines", "ok" in lines)
+    }
+
+    private fun replyCases() = mapOf(
+        "1 choice, short reply" to (listOf("ship") to listOf("ship it")),
+        "2 short" to (listOf("keep", "drop") to listOf("yes keep it", "no drop it")),
+        "2 long, wrapping replies" to (listOf("a".repeat(30), "b".repeat(30)) to listOf("c".repeat(200), "d".repeat(200))),
+        "1 choice, 120-char label, 500-char reply" to (listOf("l".repeat(120)) to listOf(long500)),
+        "4 choices, 500-char replies" to (List(4) { "choice $it" } to List(4) { long500 }),
+        "9 choices, 120-char replies" to (List(9) { "choice $it" } to List(9) { "r".repeat(120) }),
+    )
+
+    @Test fun withRepliesNoLiveAnswerKeyMeetsTheShowKeyAndTheRowsBelowStayPut() {
+        for ((name, pair) in replyCases()) {
+            val (labels, replies) = pair
+            for (width in listOf(360, 420)) {
+                for (scale in listOf(1.0, 1.3)) {
+                    val where = "$name, width $width, font scale $scale"
+                    val t = tile(feed(ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", labels = labels, replies = replies), second), pick = null, width = width)
+                    val model = LayoutModel(t, program, scale)
+                    val beforeHits = model.hits(width)
+                    val show = beforeHits.single { it.label.startsWith("show") }
+                    val nextBefore = beforeHits.single { it.label == "next" }
+                    t.tap(program.root, show.label)
+                    t.clock = 1.0
+                    val after = model.hits(width)
+                    val live = after.filter { !it.label.startsWith("show") && !it.label.startsWith("next") }
+                    assertEquals("$where: every choice is a live key now", labels.size, live.size)
+                    assertTrue("$where: a second tap would land on ${live.filter { it.meets(show) }}", live.none { it.meets(show) })
+                    assertEquals("$where: the next key did not move when the keys went live", nextBefore, after.single { it.label == "next" })
+                    t.tap(program.root, live.first().label)
+                    assertEquals("$where: nor while one waits for sg", nextBefore, model.hits(width).single { it.label == "next" })
+                }
+            }
+        }
+    }
+
+    @Test fun aChoiceWithoutAReplyIsShownWithItsLabelAndNoLiveKeys() {
+        val variants = mapOf(
+            "missing" to """[{"n": 1, "label": "keep", "reply": "send keep"}, {"n": 2, "label": "drop"}]""",
+            "a number" to """[{"n": 1, "label": "keep", "reply": "send keep"}, {"n": 2, "label": "drop", "reply": 5}]""",
+            "empty" to """[{"n": 1, "label": "keep", "reply": "send keep"}, {"n": 2, "label": "drop", "reply": ""}]""",
+            "null" to """[{"n": 1, "label": "keep", "reply": "send keep"}, {"n": 2, "label": "drop", "reply": null}]""",
+            "over 500" to """[{"n": 1, "label": "keep", "reply": "send keep"}, {"n": 2, "label": "drop", "reply": "${long500}${long500}"}]""",
+        )
+        for ((name, choices) in variants) {
+            val t = armedOnScreen(raw("[${rawAsk(choices = choices)}]"))
+            val lines = t.lines(program.root)
+            assertTrue("$name: $lines", "reply not shown: answer it in the terminal" in lines)
+            assertTrue("$name: the labels are still read: $lines", "1 keep" in lines && "2 drop" in lines && "Ship the ledger first?" in lines)
+            assertFalse("$name: no key", lines.any { it.startsWith("show") } || t.hasKey(program.root, "1 keep") || t.hasKey(program.root, "2 drop"))
+            assertTrue("$name: nothing sends", t.tapAll(program.root).none { it.startsWith("run") })
+        }
     }
 }
