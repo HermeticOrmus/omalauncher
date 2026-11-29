@@ -83,7 +83,8 @@ widget "decisions" {
 
   let decideSsh = "ssh -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 sg projects/ormus-feeds/bin/decide -"
 
-  let listed = f != null && f.ok && f.out != null && f.out.asks != null
+  // `asks` must be a list: a map or a string is an unreadable feed, never "nothing waits on you".
+  let listed = f != null && f.ok && f.out != null && f.out.asks != null && startsWith(toJson(f.out.asks), "[")
   let data = listed ? f.out : null
   // The feed lists the open asks oldest first; what was just answered or found gone is left out.
   let asks = listed ? data.asks.filter(a => (indexOf(closed, "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}") ?? -1) < 0) : []
@@ -91,7 +92,9 @@ widget "decisions" {
   let found = indexOf(keys, pick)
   let at = found != null && found >= 0 ? found : 0
   let card = len(asks) > 0 ? asks[at] : null
-  let live = card != null && armed == "${card.src}|${card.id}|${card.sig}|${card.recommended ?? 0}"
+  // An ask can be answered only with a signature of its own and at least one choice: the tool refuses a send without them.
+  let sigOk = card != null && card.sig != null && card.sig != ""
+  let live = card != null && sigOk && armed == "${card.src}|${card.id}|${card.sig}|${card.recommended ?? 0}"
   // The first ask is put on screen as the list comes in, not armed: its keys wait for the show tap.
   when pick == "" && len(keys) > 0 {
     pick = keys[0]
@@ -114,7 +117,11 @@ widget "decisions" {
   let rmAgo = rm == null || rm.sent == null || now == null ? "" : "sent ${fmtAgo(rm.sent, now)} ago"
 
   // The choices as they are drawn: the recommended one first.
-  let choices = card == null ? [] : card.choices ?? []
+  // Choices must be a list; two with the same number draw one key (the first), so no two keys send the same number.
+  let given = card == null || card.choices == null || !startsWith(toJson(card.choices), "[") ? [] : card.choices.filter(o => o.n != null)
+  let choices = unique(given.map(o => o.n)).map(n => find(given, o => o.n == n))
+  let usable = sigOk && len(choices) > 0
+  let why = !sigOk ? "no signature: answer it in the terminal" : len(choices) == 0 ? "no choices: answer it in the terminal" : ""
   let ordered = card == null ? [] : flatten([choices.filter(o => o.n == card.recommended), choices.filter(o => o.n != card.recommended)])
   // Keys side by side when each numbered label fits its share of the width (about 9 dp a character at 15 sp).
   let per = max(6, floor(((tileWidth ?? 360) - 40) / max(1, len(ordered)) / 9) - 3)
@@ -138,7 +145,7 @@ widget "decisions" {
       onTap: {
         // Only the ask on screen, by its name now: a feed read can put another one here before the next draw.
         let k = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
-        if busy == "" && k == pick && k == armed {
+        if busy == "" && k == pick && k == armed && c.sig != null && c.sig != "" {
           busy = k
           busyN = o.n
           sentFor = k
@@ -174,7 +181,9 @@ widget "decisions" {
           Text { text: "read on reMarkable"; fontSize: 12; color: muted; maxLines: 1 }
         }
       }
-      if !live {
+      if !usable {
+        Text { text: why; fontSize: 13; color: red; maxLines: 2 }
+      } else if !live {
         // Not armed yet: the choices can be read, not pressed. They are plain text, so a tap that lands here sends nothing.
         Column {
           gap: 4
@@ -200,7 +209,7 @@ widget "decisions" {
       if said != "" && saidFor == "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}" {
         Text { text: said; fontSize: 13; color: said == "sent" ? foreground : red; maxLines: 2 }
       }
-      if !live {
+      if usable && !live {
         // The show key sits below the choices and never where an answer key is drawn: a second tap of a double tap
         // lands on the gap that takes its place, not on a live key.
         Box {
@@ -212,7 +221,7 @@ widget "decisions" {
           }
           Key { word: "show ${join(range(len(ordered)).map(i => "${i + 1}"), " · ")}"; strong: true }
         }
-      } else {
+      } else if usable {
         Box { fill: width; height: 48 }
       }
       if len(asks) > 1 {
