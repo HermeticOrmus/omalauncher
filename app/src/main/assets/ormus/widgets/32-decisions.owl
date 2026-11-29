@@ -138,12 +138,12 @@ widget "decisions" {
   // Choices must be a list; two with the same number draw one key (the first), so no two keys send the same number.
   let given = card == null || card.choices == null || !startsWith(toJson(card.choices), "[") ? [] : card.choices.filter(o => o.n != null)
   let choices = unique(given.map(o => o.n)).map(n => find(given, o => o.n == n))
-  let usable = sigOk && len(choices) > 0
-  let why = !sigOk ? "no signature: answer it in the terminal" : len(choices) == 0 ? "no choices: answer it in the terminal" : ""
+  // Each choice must carry the text sg will type for it (`reply`, one line of 1 to 500 characters): he reads it before he taps,
+  // and the phone does not send for a choice whose reply it cannot show.
+  let repliesOk = all(choices, o => startsWith(toJson(o.reply), "\"") && len(o.reply) >= 1 && len(o.reply) <= 500)
+  let usable = sigOk && len(choices) > 0 && repliesOk
+  let why = !sigOk ? "no signature: answer it in the terminal" : len(choices) == 0 ? "no choices: answer it in the terminal" : "reply not shown: answer it in the terminal"
   let ordered = card == null ? [] : flatten([choices.filter(o => o.n == card.recommended), choices.filter(o => o.n != card.recommended)])
-  // Keys side by side when each numbered label fits its share of the width (about 9 dp a character at 15 sp).
-  let per = max(6, floor(((tileWidth ?? 360) - 40) / max(1, len(ordered)) / 9) - 3)
-  let side = len(ordered) <= 3 && all(ordered, o => len(o.label) + 2 <= per)
 
   // A quiet key is the same box as a live one, dimmed and with no tap: the choices before the show tap take exactly the
   // room they take after it, so nothing moves under the thumb when the keys go live.
@@ -160,9 +160,13 @@ widget "decisions" {
 
   // One choice, numbered as the feed numbers it. It sends the ask's src, id and sig and that number: the label is for
   // reading, the text of the answer is sg's.
+  // One choice: its key (live or quiet) and, under it, the text sg will type for it. The reply is drawn the same in both
+  // states, so the region has one shape whether or not the show key was tapped. A reply of more than 120 characters is cut
+  // with a mark (about three lines at this size): a long reply would push the keys off the tile, and the whole text is in
+  // the source on sg.
   component Answer(c, o, strong, live) {
-    Box {
-      fill: width
+    Column {
+      gap: 4
       if live {
         Box {
           fill: width
@@ -189,6 +193,7 @@ widget "decisions" {
       } else {
         Key { word: "${o.n} ${o.label}"; quiet: true }
       }
+      Text { text: len(o.reply) > 120 ? "${sub(o.reply, 0, 119)}…" : o.reply; fontSize: 12; color: muted; maxLines: 3 }
     }
   }
 
@@ -215,18 +220,18 @@ widget "decisions" {
         }
       }
       if !usable {
-        Text { text: why; fontSize: 13; color: red; maxLines: 2 }
-      } else if side {
-        // The same boxes before and after the show tap; only `live` changes, so nothing moves.
-        Row {
-          gap: 8
+        // The labels are still read, as text, with the reason there are no keys.
+        Column {
+          gap: 4
           for o, i in ordered key "${o.n}" {
-            Answer { c: c; o: o; strong: c.recommended != null && o.n == c.recommended; live: live; weight: 1 }
+            Text { text: "${o.n} ${o.label}"; fontSize: 15; color: muted; maxLines: 2 }
           }
+          Text { text: why; fontSize: 13; color: red; maxLines: 2 }
         }
       } else {
+        // The same boxes before and after the show tap; only `live` changes, so nothing moves.
         Column {
-          gap: 6
+          gap: 8
           for o, i in ordered key "${o.n}" {
             Answer { c: c; o: o; strong: c.recommended != null && o.n == c.recommended; live: live }
           }
