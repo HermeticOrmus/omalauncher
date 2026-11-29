@@ -101,6 +101,12 @@ internal class TileHost(
 
     /** What `time` reads in a handler: the seconds since the tile started drawing, set by the test. */
     var clock = 0.0
+        set(v) {
+            // A new frame: what was read at the old time is read again, and the `when` triggers see the new time.
+            field = v
+            frame.clear()
+            settle()
+        }
 
     override fun time() = clock
 
@@ -156,6 +162,20 @@ internal class TileHost(
         budget.run {
             visit(nodes, Env.root(this)) { n, env ->
                 if (out == null && n.kind == "Text" && ((n.props["text"]?.invoke(env) as? Str)?.v ?: "") == text) out = n.props["color"]?.invoke(env)?.toString() ?: "default"
+            }
+        }
+        return out
+    }
+
+    /** The opacity of the first Box that has an opacity and reads [word], or null with none. */
+    fun opacityOf(
+        nodes: List<WNode>,
+        word: String,
+    ): Double? {
+        var out: Double? = null
+        budget.run {
+            visit(nodes, Env.root(this)) { n, env ->
+                if (out == null && n.kind == "Box" && n.props["opacity"] != null && lines(listOf(n), env).joinToString(" ") == word) out = (n.props["opacity"]!!.invoke(env) as? Num)?.v
             }
         }
         return out

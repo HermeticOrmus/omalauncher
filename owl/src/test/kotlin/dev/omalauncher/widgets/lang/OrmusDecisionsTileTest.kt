@@ -200,13 +200,17 @@ class OrmusDecisionsTileTest {
         assertEquals("", t.text("said"))
     }
 
-    @Test fun anAnswerThatNeverComesFreesTheKeysAfterHalfAMinute() {
+    @Test fun anAnswerThatNeverComesFreesTheKeysOnlyOnATickAtLeastAMinuteLater() {
+        // The clock ticks on minute boundaries and busyAt is the last boundary, so a tick can come at once: the first
+        // tick after a tap (60 s on) must not free the keys while ssh may still be connecting.
         val t = tile(feed(first))
         t.set("busy", Str(keyFirst))
         t.set("busyAt", Num(now))
         t.fire("now", Num(now + 10))
         assertEquals("not yet", keyFirst, t.text("busy"))
-        t.fire("now", Num(now + 31))
+        t.fire("now", Num(now + 60))
+        assertEquals("the first tick after the tap is no proof of a lost answer", keyFirst, t.text("busy"))
+        t.fire("now", Num(now + 120))
         assertEquals("", t.text("busy"))
         assertTrue("${t.lines(program.root)}", "no answer: sg may have it, look again" in t.lines(program.root))
     }
@@ -449,19 +453,42 @@ class OrmusDecisionsTileTest {
         assertFalse("the feed answered, so sg is not silent: $lines", "sg doesn't answer" in lines)
     }
 
-    @Test fun whenTheClockRestartsBelowTheArmTimeTheAskIsNotArmedAgain() {
-        // `time` counts from the frame clock's start, which restarts when the tile is drawn anew; the arm time then lies in the future.
+    @Test fun afterAClockRestartTheFirstTapOnAKeySendsNothingAndBringsTheShowKeyBack() {
+        // `time` counts from the frame clock's start, which restarts when the tile is drawn anew; the arm time then lies in
+        // the future. Reading `time` while drawing would keep the frame clock running, so only a tap reads it: the keys
+        // still look live, and the tap that finds the clock restarted disarms instead of sending.
         val t = tile(feed(first), pick = null)
         t.clock = 5000.0
         t.tap(program.root, "show 1 · 2")
         t.clock = 5001.0
         assertTrue("armed and live: ${t.lines(program.root)}", t.hasKey(program.root, "2 drop"))
         t.clock = 3.0
-        assertFalse("no key that looks live and does nothing: ${t.lines(program.root)}", t.hasKey(program.root, "1 keep") || t.hasKey(program.root, "2 drop"))
-        assertTrue("the show key is back: ${t.lines(program.root)}", t.hasKey(program.root, "show 1 · 2"))
+        assertTrue("the keys were not redrawn on a time read: ${t.lines(program.root)}", t.hasKey(program.root, "2 drop"))
+        assertTrue("a tap on a key sends nothing", t.tap(program.root, "2 drop").none { it.startsWith("run") })
+        assertTrue("and the show key is drawn: ${t.lines(program.root)}", t.hasKey(program.root, "show 1 · 2"))
+        assertFalse(t.hasKey(program.root, "2 drop"))
         t.tap(program.root, "show 1 · 2")
         t.clock = 4.0
         assertEquals("one second after that show tap a key sends exactly once", 1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
+    }
+
+    @Test fun timeIsReadOnlyInsideTapHandlers() {
+        // A read of `time` while drawing keeps the frame clock running 60 times a second for as long as the ask stays armed.
+        val code = java.io.File("../app/src/main/assets/ormus/widgets/32-decisions.owl").readLines().map { it.trim() }.filterNot { it.startsWith("//") || it.startsWith("meta {") }
+        var depth = 0
+        var handler: Int? = null
+        var reads = 0
+        for (line in code) {
+            val opens = handler == null && Regex("""\bonTap:\s*\{""").containsMatchIn(line)
+            if (opens) handler = depth
+            if (Regex("""\btime\b""").containsMatchIn(line)) {
+                reads++
+                assertTrue("`time` outside a tap handler: $line", handler != null)
+            }
+            depth += line.count { it == '{' } - line.count { it == '}' }
+            if (handler != null && depth <= handler) handler = null
+        }
+        assertTrue("the tile reads time in its handlers: $reads", reads >= 3)
     }
 
     @Test fun aKeyThatIsBusyMovesNothingUnderTheThumb() {
@@ -476,11 +503,16 @@ class OrmusDecisionsTileTest {
             assertTrue("$name: it sends", t.tap(program.root, key.label).any { it.startsWith("run") })
             assertEquals("$name: the keys sit where they sat while one waits for sg", before, model.hits(360))
             assertTrue("$name: the wait is said somewhere: ${t.lines(program.root)}", t.lines(program.root).any { it.contains("…") })
+            val others = before.filter { !it.label.startsWith("show") && !it.label.startsWith("next") && it != key }
+            assertTrue("$name: a key that cannot send is dimmed", others.all { (t.opacityOf(program.root, it.label) ?: 1.0) < 1.0 })
+            val sent = t.opacityOf(program.root, key.label) ?: 1.0
+            assertTrue("$name: the sent key is dimmed too, but marked apart from the others", sent < 1.0 && others.all { sent > (t.opacityOf(program.root, it.label) ?: 1.0) })
         }
     }
 
     @Test fun aQuietKeyAndALiveKeyDifferOnlyInTheirOpacity() {
         val source = java.io.File("../app/src/main/assets/ormus/widgets/32-decisions.owl").readText()
+        assertTrue("the markers this test cuts at are in the widget", source.contains("component Key(") && source.contains("  component Answer"))
         val key = source.substringAfter("component Key(").substringBefore("  component Answer")
         val body = key.lines().drop(1).filterNot { it.trimStart().startsWith("//") }
         val quiet = body.filter { it.contains("quiet") }
