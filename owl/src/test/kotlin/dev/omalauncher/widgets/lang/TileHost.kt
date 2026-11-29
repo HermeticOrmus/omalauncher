@@ -13,6 +13,8 @@ internal class TileHost(
     private val height: Int? = 600,
     private val width: Int? = 360,
     now: Double = 1_794_166_000.0,
+    /** Run the widget's `when` triggers as the engine does (once as their condition turns true); off by default so older tests keep their meaning. */
+    private val runWhen: Boolean = false,
 ) : Host {
     private val slots = Array<Value>(program.globals.size) { Null }
 
@@ -53,6 +55,37 @@ internal class TileHost(
 
     override val budget = Budget()
 
+    private val whenWas = HashMap<Int, Boolean>()
+    private var settling = false
+
+    /**
+     * The engine's `when x { }`: each trigger whose condition turns true runs once, and what it writes can turn another
+     * true. Called after every write, tap and read of the screen, as the engine's snapshot flow would.
+     */
+    private fun settle() {
+        if (!runWhen || settling) return
+        settling = true
+        try {
+            repeat(10) {
+                var fired = false
+                program.triggers.forEachIndexed { i, t ->
+                    if (t.kind == TriggerKind.WHEN) {
+                        val on = budget.run { t.expr(Env.root(this)).truthy }
+                        val was = whenWas[i] ?: false
+                        whenWas[i] = on
+                        if (on && !was) {
+                            t.action.run(Env.root(this), emptyList())
+                            fired = true
+                        }
+                    }
+                }
+                if (!fired) return
+            }
+        } finally {
+            settling = false
+        }
+    }
+
     override fun read(slot: Int): Value = (program.globals[slot] as? Global.Let)?.value?.let { v -> frame.getOrPut(slot) { v.invoke(Env.root(this)) } } ?: slots[slot]
 
     override fun write(
@@ -61,6 +94,7 @@ internal class TileHost(
     ) {
         slots[slot] = value
         frame.clear()
+        settle()
     }
 
     override fun theme(name: String) = null
@@ -94,6 +128,7 @@ internal class TileHost(
 
     /** Runs every element's onTap in the env it renders in, in order; the actions they asked for. */
     fun tapAll(nodes: List<WNode>): List<String> {
+        settle()
         actions.clear()
         budget.run { visit(nodes, Env.root(this)) { n, env -> n.handlers["onTap"]?.run?.invoke(env, emptyList()) } }
         return actions.toList()
@@ -104,6 +139,7 @@ internal class TileHost(
         nodes: List<WNode>,
         word: String,
     ): List<String> {
+        settle()
         actions.clear()
         var hit = 0
         budget.run { visit(nodes, Env.root(this)) { n, env -> if (n.handlers["onTap"] != null && lines(listOf(n), env).joinToString(" ") == word) { hit++; n.handlers["onTap"]!!.run.invoke(env, emptyList()) } } }
@@ -250,7 +286,21 @@ internal class TileHost(
     fun lines(
         nodes: List<WNode>,
         env: Env = Env.root(this),
-    ): List<String> = ArrayList<String>().also { budget.run { walk(nodes, env, it) } }
+    ): List<String> {
+        settle()
+        return ArrayList<String>().also { budget.run { walk(nodes, env, it) } }
+    }
+
+    /** The end of a horizontal drag of an element with onDragEnd, at the speed [vx] (what the handler reads as `vx`); the state `dragX` is the test's to set first. */
+    fun dragEnd(
+        nodes: List<WNode>,
+        vx: Double,
+    ) {
+        settle()
+        var hit = 0
+        budget.run { visit(nodes, Env.root(this)) { n, env -> n.handlers["onDragEnd"]?.let { hit++; it.run.invoke(env, listOf(Num(vx), Num(0.0))) } } }
+        assertTrue("$hit elements end a drag", hit >= 1)
+    }
 
     private fun walk(
         nodes: List<WNode>,

@@ -40,7 +40,7 @@ class OrmusDecisionsTileTest {
     private fun tile(
         f: Value,
         pick: String? = keyFirst,
-    ) = TileHost(program, f, now = now).also { if (pick != null) it.set("pick", Str(pick)) }
+    ) = TileHost(program, f, now = now, runWhen = true).also { if (pick != null) it.set("pick", Str(pick)) }
 
     private fun answer(
         r: String,
@@ -207,15 +207,46 @@ class OrmusDecisionsTileTest {
         assertTrue("${t.lines(program.root)}", "no answer: sg may have it, look again" in t.lines(program.root))
     }
 
-    @Test fun nextAndTheSwipeSkipWithoutSendingAndWrapToTheFirst() {
+    @Test fun nextSkipsWithoutSendingAndWrapsToTheFirst() {
         val t = tile(feed(first, second))
         val taps = t.tap(program.root, "next")
         assertTrue("$taps", taps.none { it.startsWith("run") })
         assertEquals(keySecond, t.text("pick"))
-        assertTrue("the skipped-to ask has its keys at once", "1 sg" in t.lines(program.root))
+        // Every ask newly drawn needs its own show tap, so a tap meant for the ask that left cannot answer this one.
+        assertFalse("the skipped-to ask has no live keys: ${t.lines(program.root)}", t.hasKey(program.root, "1 sg"))
+        assertTrue("and a tap on the screen sends nothing", t.tapAll(program.root).none { it.startsWith("run") })
         t.tap(program.root, "next")
         assertEquals("wraps", keyFirst, t.text("pick"))
         assertFalse("one ask has no next key", tile(feed(first)).hasKey(program.root, "next"))
+    }
+
+    @Test fun aSwipeSkipsWithoutSendingAndTheAskItLandsOnIsNotArmed() {
+        val t = tile(feed(first, second))
+        t.set("dragX", Num(-100.0))
+        t.dragEnd(program.root, vx = 0.0)
+        assertEquals(keySecond, t.text("pick"))
+        assertFalse("${t.lines(program.root)}", t.hasKey(program.root, "1 sg"))
+        assertTrue(t.tapAll(program.root).none { it.startsWith("run") })
+        t.set("dragX", Num(100.0))
+        t.dragEnd(program.root, vx = 0.0)
+        assertEquals("a swipe back", keyFirst, t.text("pick"))
+        assertFalse("and that ask is not armed either: ${t.lines(program.root)}", t.hasKey(program.root, "2 drop"))
+    }
+
+    @Test fun theFirstAskAfterAnEmptyListIsPickedButNotArmed() {
+        val t = tile(feed(), pick = null)
+        assertTrue("nothing to answer", t.tapAll(program.root).none { it.startsWith("run") })
+        t.set("f", feed(first))
+        assertEquals("the ask on screen is picked as the list comes in", keyFirst, t.text("pick"))
+        assertFalse("but its keys wait for the show tap: ${t.lines(program.root)}", t.hasKey(program.root, "2 drop"))
+        assertTrue(t.tapAll(program.root).none { it.startsWith("run") })
+    }
+
+    @Test fun theShowTapArmsTheAskOnScreen() {
+        val t = tile(feed(first, second), pick = keyFirst)
+        t.tap(program.root, "show 1 · 2")
+        assertTrue("${t.lines(program.root)}", t.hasKey(program.root, "2 drop"))
+        assertEquals(1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
     }
 
     @Test fun anOldFeedSaysHowOldAndAFeedWithErrorsSaysSo() {
