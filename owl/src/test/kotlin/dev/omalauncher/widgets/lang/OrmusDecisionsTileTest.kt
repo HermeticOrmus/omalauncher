@@ -373,4 +373,15 @@ class OrmusDecisionsTileTest {
         assertTrue("${t.lines(program.root)}", t.hasKey(program.root, "1 keep") && t.hasKey(program.root, "2 drop"))
         assertFalse("a second key that sends 1 again", t.hasKey(program.root, "1 also keep"))
     }
+
+    @Test fun theRemarkableLineLeavesOutWhatIsMissingAndAgreesWithTheCount() {
+        fun line(row: String) = tile(feed(first, remarkable = "[$row]")).lines(program.root).single { it.startsWith("On your reMarkable") }
+        val noDoc = line("""{"src": "TMS", "doc": "", "sent": null, "review": 2}""")
+        assertFalse("an empty document name leaves no bare separator: $noDoc", noDoc.contains(":  ") || noDoc.contains(": ·"))
+        assertTrue(noDoc, "2 need a longer read" in noDoc)
+        val noCount = line("""{"src": "TMS", "doc": "Plan", "sent": null, "review": null}""")
+        assertFalse("a missing count is not drawn as an ellipsis: $noCount", noCount.contains("…") || noCount.contains("need"))
+        assertTrue(noCount, "Plan" in noCount)
+        assertTrue("one document needs, several need", "1 needs a longer read" in line("""{"src": "TMS", "doc": "Plan", "sent": null, "review": 1}"""))
+    }
 }
