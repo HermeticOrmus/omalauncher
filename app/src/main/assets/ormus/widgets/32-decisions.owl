@@ -4,7 +4,7 @@ widget "decisions" {
   size: 6x4
   minSize: 4x3
 
-  meta { owl: 13; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, oldest first. One key per choice, the recommended one first and in gold; a tap sends that choice to sg's decide tool, which sends the choice to the orchestrator. The phone sends a choice's number, never text. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.0"; license: "MIT"; category: "productivity" }
+  meta { owl: 13; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, oldest first. Each ask shows its choices as quiet text, the recommended one first; the show key arms the ask, and only then does a tap on a choice send it (the recommended key in gold) to sg's decide tool, which sends it to the orchestrator. The phone sends a choice's number, never text. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.0"; license: "MIT"; category: "productivity" }
 
   // sg's decisions feed (ormus-feeds): the open asks of each orchestrator and the documents on the reMarkable. It is
   // read-only; an answer goes through the decide tool below, which checks it all again.
@@ -98,19 +98,22 @@ widget "decisions" {
   let card = len(asks) > 0 ? asks[at] : null
   // An ask can be answered only with a signature of its own and at least one choice: the tool refuses a send without them.
   let sigOk = card != null && card.sig != null && card.sig != ""
-  let live = card != null && sigOk && armed == "${card.src}|${card.id}|${card.sig}|${card.recommended ?? 0}"
-  // The first ask is put on screen as the list comes in, not armed: its keys wait for the show tap.
-  when pick == "" && len(keys) > 0 {
+  let cardKey = card == null ? "" : "${card.src}|${card.id}|${card.sig}|${card.recommended ?? 0}"
+  let live = card != null && sigOk && armed == cardKey
+  // The ask on screen is always one the feed lists: when the pick is empty or no longer listed (the first read, an
+  // answered ask, a feed that dropped it), the first ask is put on screen, not armed: its keys wait for the show tap.
+  when len(keys) > 0 && (indexOf(keys, pick) ?? -1) < 0 {
     pick = keys[0]
   }
-  // An empty list (or none read) disarms: an ask that comes back is shown again with its show key.
-  when len(keys) == 0 && armed != "" {
+  // Armed means "this ask, as drawn": when the card on screen is another one, or none, nothing is armed, so an ask that
+  // leaves and comes back is shown again with its show key.
+  when armed != "" && armed != cardKey {
     armed = ""
   }
   let nextAt = at + 1 < len(keys) ? at + 1 : 0
 
   let lag = data != null && now != null && data.generated != null && now - data.generated > 180
-  let down = f != null && data == null
+  let down = f != null && !(f.ok && f.out != null)
   let fresh = now == null || now - busyAt < 120
   // The headline's right side, in order: the feed's trouble, then how the last answer went when its ask is not on screen.
   let away = said != "" && fresh && (card == null || saidFor != "${card.src}|${card.id}|${card.sig}|${card.recommended ?? 0}")
