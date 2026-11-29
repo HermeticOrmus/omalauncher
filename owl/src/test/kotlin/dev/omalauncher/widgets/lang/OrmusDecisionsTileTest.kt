@@ -698,9 +698,7 @@ class OrmusDecisionsTileTest {
             "a greek omicron" to "\"d\\u03bfne\"",
             "a fullwidth latin letter" to "\"send \\uff21\"",
             "a modifier letter" to "\"send \\u02b0\"",
-            "a feminine ordinal" to "\"send \\u00aa\"",
             "a mathematical letter" to "\"send \\ud835\\udc00\"",
-            "a micro sign" to "\"send \\u00b5\"",
             "a fullwidth digit" to "\"send \\uff11\"",
             "a mathematical digit" to "\"send \\ud835\\udfce\"",
         )
@@ -714,7 +712,7 @@ class OrmusDecisionsTileTest {
     }
 
     @Test fun anOrdinaryReplyIsNotRefused() {
-        for (reply in listOf("Yes: ship it, as planned (café)", "Ship it: 100% (ok) #1 \\u2013 done", "emoji \\ud83d\\udc4d", "say \\\"go\\\" now", "tab-free — dash", "1. first 2. second")) {
+        for (reply in listOf("Yes: ship it, as planned (café)", "Ship it: 100% (ok) #1 \\u2013 done", "1.\\u00ba y 2.\\u00aa opci\\u00f3n", "50 \\u00b5m", "emoji \\ud83d\\udc4d", "say \\\"go\\\" now", "tab-free — dash", "1. first 2. second")) {
             val t = tile(raw("[${rawAsk(choices = replyVariant("\"$reply\""))}]"), pick = null)
             assertTrue("$reply: ${t.lines(program.root)}", t.lines(program.root).any { it.startsWith("show") })
             assertTrue("$reply is shown whole", t.lines(program.root).any { it == Json.parse("\"$reply\"").let { v -> (v as Str).v } })
@@ -766,7 +764,7 @@ class OrmusDecisionsTileTest {
             if (cp in 0xD800..0xDFFF || cp in sgReadable) continue
             if (!bad.containsMatchIn("x" + String(Character.toChars(cp)) + "x")) letsThrough += "U+%04X %s".format(cp, Character.getName(cp))
         }
-        assertTrue("${letsThrough.size} code points sg refuses that the tile lets through: ${letsThrough.take(40)}", letsThrough.isEmpty())
+        assertTrue("${letsThrough.size} code points sg refuses that the tile lets through: ${letsThrough.take(400)}", letsThrough.isEmpty())
     }
 
     @Test fun theTileRefusesWhatSgWillRefuseAndAllowsWhatSgAllows() {

@@ -140,20 +140,29 @@ widget "decisions" {
   let choices = unique(given.map(o => o.n)).map(n => find(given, o => o.n == n))
   // Each choice must carry the text sg will type for it (`reply`, one line of 1 to 500 characters): he reads it before he taps,
   // and the phone does not send for a choice whose reply it cannot show.
-  // A second net beneath sg's own rule, which is an allow-list (NFC; each character's bidi class one of L, EN, ES, ET, CS,
-  // ON, WS; a letter must be Latin by name; a decimal digit ASCII; no mark; no blank letters). The tile mirrors it as far
-  // as a regex goes, and refuses: any character that is neither Latin nor Common in script (every other script, which
-  // also covers all right-to-left letters, the blank fillers and every combining mark), controls, format, private-use and
-  // unassigned characters, line and paragraph separators, marks, every space but U+0020, a space at either end, non-ASCII
-  // decimal digits, and letters that are not named LATIN (modifier letters, the ordinals, the micro sign, fullwidth and
-  // mathematical letters). It cannot express NFC (a string sg would normalize is refused only when it holds a mark or a
-  // non-Latin letter) or bidi classes as such (a character of class S, B or AN outside those cases is refused as a
-  // control or a non-ASCII digit); it is stricter than sg on spaces (sg lets bidi-class WS spaces such as U+3000 through).
-  // `len` counts UTF-16 units, so 260 emoji are refused here and allowed on sg: that fails safe.
-  let badChars = "[^\\p{IsLatin}\\p{IsCommon}]|[\\p{C}\\p{M}\\p{Zl}\\p{Zp}]|[\\p{Zs}&&[^ ]]|[\\p{Nd}&&[^0-9]]|[\\p{Lm}\\u00AA\\u00BA\\uFF21-\\uFF3A\\uFF41-\\uFF5A]|[\\p{L}&&\\p{IsCommon}]|\\A | \\z"
-  let repliesOk = all(choices, o => startsWith(toJson(o.reply), "\"") && len(o.reply) >= 1 && len(o.reply) <= 500 && match(o.reply, badChars) == null)
+  // A second net beneath sg's own rule (ormus-feeds feeds/decisions.py `readable` and `sendable`), which is an allow-list: NFC;
+  // each character's bidi class one of L, EN, ES, ET, CS, ON, WS; a letter Latin by name (the ordinals and the micro sign
+  // are allowed by name); a decimal digit ASCII; no mark; none of U+2800 U+A8FA U+FFFC; every character printable (so no
+  // space but U+0020). The tile mirrors it as far as a regex goes and the test OrmusDecisionsTileTest runs this pattern
+  // over every code point against sg's list (sg-readable.txt), so it lets nothing through that sg refuses. It refuses:
+  // any character whose script is neither Latin nor Common (every other script, with the right-to-left letters, the blank
+  // fillers and the combining marks), controls, format, private-use and unassigned characters, line and paragraph
+  // separators, marks, every space but U+0020, a space at either end, non-ASCII decimal digits, letters that are not named
+  // LATIN (modifier letters, fullwidth and mathematical letters), and a list of characters the script test lets through
+  // that sg refuses: Common-script right-to-left characters, the ones NFC rewrites, letters not named LATIN in Latin
+  // script, U+FFFC, and the null notehead U+1D159 (drawn as nothing; sg will refuse it too). A regex cannot ask for NFC or a
+  // bidi class, so these are listed from sg's own scan; a character a newer Unicode adds is refused (unassigned) until
+  // the list is made again. Android's regex engine was not run here. `len` counts UTF-16 units, so 260 emoji are refused
+  // here and allowed on sg: that fails safe. Left-to-right direction is not set on the texts (OWL has no such property):
+  // a phone in a right-to-left locale could reorder digits and punctuation in a reply that has no letter.
+  let badChars = "[^\\p{IsLatin}\\p{IsCommon}]|[\\p{C}\\p{M}\\p{Zl}\\p{Zp}]|[\\p{Zs}&&[^ ]]|[\\p{Nd}&&[^0-9]]|[\\p{Lm}\\uFF21-\\uFF3A\\uFF41-\\uFF5A]|[[\\p{L}&&\\p{IsCommon}]&&[^\\u00B5]]|[\\u037E\\u0387\\u061B\\u061F\\u212A\\u212B\\u2132\\u214E\\u2183\\u2329\\u232A\\u2ADC\\uFFFC\\x{1D159}\\x{1D15E}-\\x{1D164}\\x{1D1BB}-\\x{1D1C0}\\x{1EC71}-\\x{1ECB4}\\x{1ED01}-\\x{1ED3D}]|\\A | \\z"
+  // A reply also never starts with a command character of the terminal or ends with a backslash (sg's `sendable`); a label
+  // has no double space.
+  let replyBad = "${badChars}|\\A[-/!#@?]|\\\\\\z"
+  let labelBad = "${badChars}|  "
+  let repliesOk = all(choices, o => startsWith(toJson(o.reply), "\"") && len(o.reply) >= 1 && len(o.reply) <= 500 && match(o.reply, replyBad) == null)
   // Labels get the same check: a look-alike label would put different words on the key than the ones he reads.
-  let labelsOk = all(choices, o => startsWith(toJson(o.label), "\"") && len(o.label) >= 1 && match(o.label, badChars) == null)
+  let labelsOk = all(choices, o => startsWith(toJson(o.label), "\"") && len(o.label) >= 1 && match(o.label, labelBad) == null)
   let usable = sigOk && len(choices) > 0 && repliesOk && labelsOk
   let why = !sigOk ? "no signature: answer it in the terminal" : len(choices) == 0 ? "no choices: answer it in the terminal" : !labelsOk ? "label not shown: answer it in the terminal" : "reply not shown: answer it in the terminal"
   let ordered = card == null ? [] : flatten([choices.filter(o => o.n == card.recommended), choices.filter(o => o.n != card.recommended)])
@@ -167,7 +176,7 @@ widget "decisions" {
       radius: 8 * corners
       background: strong ? accent : alpha(foreground, 0.09)
       opacity: quiet ? (sent ? 0.7 : 0.45) : 1
-      Text { text: word; fontSize: 15; bold: true; align: center; maxLines: 2; color: strong ? background : foreground }
+      Text { text: word; fontSize: 15; bold: true; align: center; color: strong ? background : foreground }
     }
   }
 
@@ -236,7 +245,7 @@ widget "decisions" {
         Column {
           gap: 4
           for o, i in ordered key "${o.n}" {
-            Text { text: "${o.n} ${o.label}"; fontSize: 15; color: muted; maxLines: 2 }
+            Text { text: "${o.n} ${o.label}"; fontSize: 15; color: muted }
           }
           Text { text: why; fontSize: 13; color: red; maxLines: 2 }
         }
@@ -299,35 +308,39 @@ widget "decisions" {
     } else {
       // The card scrolls inside the room under the headline: a tile is a fixed size that clips, and a card with replies is
       // often taller than the room. A scrolling column lets its children be as tall as they are, so no text is cut and no
-      // key is squeezed; it takes a vertical drag only while its content overflows, so a swipe still reaches the pages, and
-      // the weight leaves the reMarkable line its room below.
-      Column {
-        weight: 1
-        scroll: true
-        gap: 0
-        // Swipe sideways for the next ask or the one before. The card follows the finger a little and springs back;
-        // a pull past 70 dp, or a flick, turns it. Nothing is sent by a swipe.
-        Box {
-          drag: horizontal
-          onDrag: dragX = dragX + dx
-          onDragEnd: {
-            let n = len(keys)
-            if n > 1 && (dragX < -70 || vx < -600) && at < n - 1 {
-              pick = keys[at + 1]
-              armed = ""
-              haptic()
-            } else if n > 1 && (dragX > 70 || vx > 600) && at > 0 {
-              pick = keys[at - 1]
-              armed = ""
-              haptic()
+      // key is squeezed; it takes a vertical drag only while its content overflows, and then it competes with home's
+      // vertical gestures (the card's own swipe is horizontal), so a card that fits lets everything through. The weight leaves
+      // the reMarkable line its room below. The scroll position lives in the slot of this Column, so the `for` below, keyed by
+      // the ask's full name, gives each ask its own slot: a new ask opens at its question, never where the last was scrolled.
+      for k in [cardKey] key k {
+        Column {
+          weight: 1
+          scroll: true
+          gap: 0
+          // Swipe sideways for the next ask or the one before. The card follows the finger a little and springs back;
+          // a pull past 70 dp, or a flick, turns it. Nothing is sent by a swipe.
+          Box {
+            drag: horizontal
+            onDrag: dragX = dragX + dx
+            onDragEnd: {
+              let n = len(keys)
+              if n > 1 && (dragX < -70 || vx < -600) && at < n - 1 {
+                pick = keys[at + 1]
+                armed = ""
+                haptic()
+              } else if n > 1 && (dragX > 70 || vx > 600) && at > 0 {
+                pick = keys[at - 1]
+                armed = ""
+                haptic()
+              }
+              dragX = 0
             }
-            dragX = 0
+            offset: [dragX * 0.6, 0]
+            opacity: 1 - min(0.5, abs(dragX) / 400)
+            animate offset: spring()
+            animate opacity: tween(150ms, "out")
+            Card { c: card }
           }
-          offset: [dragX * 0.6, 0]
-          opacity: 1 - min(0.5, abs(dragX) / 400)
-          animate offset: spring()
-          animate opacity: tween(150ms, "out")
-          Card { c: card }
         }
       }
     }
