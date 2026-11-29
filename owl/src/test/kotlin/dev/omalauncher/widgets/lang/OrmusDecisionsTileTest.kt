@@ -289,12 +289,13 @@ class OrmusDecisionsTileTest {
     }
 
     @Test fun theTapAfterShowLandsOnNothingThatSends() {
+        // The second tap of a double tap, at the same point as the first: whatever is drawn there must send nothing.
         val t = tile(feed(first, second), pick = "TMS|gone|zzzzzzzzzzzz")
-        val before = t.lines(program.root)
-        val slot = before.indexOfFirst { it.startsWith("show") }
-        t.tap(program.root, before[slot])
-        val under = t.lines(program.root)[slot]
-        assertTrue("the second tap of a double tap sends nothing: ${t.lines(program.root)}", t.tap(program.root, under).none { it.startsWith("run") })
+        val model = LayoutModel(t, program)
+        val show = model.hits(360).single { it.label.startsWith("show") }
+        t.tap(program.root, show.label)
+        val under = model.hits(360).filter { show.x0 + 1 < it.x1 && it.x0 < show.x1 - 1 && it.y0 < (show.y0 + show.y1) / 2 && (show.y0 + show.y1) / 2 < it.y1 }
+        for (h in under) assertTrue("${h.label}: ${t.lines(program.root)}", t.tap(program.root, h.label).none { it.startsWith("run") })
     }
 
     @Test fun beforeTheShowTapTheLabelsAreTextWithNoTapAction() {

@@ -132,35 +132,44 @@ widget "decisions" {
   let per = max(6, floor(((tileWidth ?? 360) - 40) / max(1, len(ordered)) / 9) - 3)
   let side = len(ordered) <= 3 && all(ordered, o => len(o.label) + 2 <= per)
 
-  component Key(word, strong = false) {
+  // A quiet key is the same box as a live one, dimmed and with no tap: the choices before the show tap take exactly the
+  // room they take after it, so nothing moves under the thumb when the keys go live.
+  component Key(word, strong = false, quiet = false) {
     Box {
       fill: width
       padding: [14, 12]
       radius: 8 * corners
-      background: strong ? accent : alpha(foreground, 0.09)
-      Text { text: word; fontSize: 15; bold: true; align: center; maxLines: 2; color: strong ? background : foreground }
+      background: quiet ? alpha(foreground, 0.04) : strong ? accent : alpha(foreground, 0.09)
+      Text { text: word; fontSize: 15; bold: true; align: center; maxLines: 2; color: quiet ? muted : strong ? background : foreground }
     }
   }
 
   // One choice, numbered as the feed numbers it. It sends the ask's src, id and sig and that number: the label is for
   // reading, the text of the answer is sg's.
-  component Answer(c, o, strong) {
+  component Answer(c, o, strong, live) {
     Box {
       fill: width
-      onTap: {
-        // Only the ask on screen, by its name now: a feed read can put another one here before the next draw.
-        let k = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
-        if busy == "" && k == pick && k == armed && c.sig != null && c.sig != "" {
-          busy = k
-          busyN = o.n
-          sentFor = k
-          sentMark = 1 + int(random(1000000000))
-          busyAt = now ?? 0
-          said = ""
-          reply = run("r=$(printf %s ${sh(toJson({src: c.src, id: c.id, n: o.n, sig: c.sig}))} | ${decideSsh}); x=$?; [ -n \"$r\" ] || r=null; printf '{\"n\":%s,\"r\":%s,\"x\":%s}' ${sentMark} \"$r\" $x")
+      if live {
+        Box {
+          fill: width
+          onTap: {
+            // Only the ask on screen and armed, by its name now: a feed read can put another one here before the next draw.
+            let k = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
+            if busy == "" && k == pick && k == armed && c.sig != null && c.sig != "" {
+              busy = k
+              busyN = o.n
+              sentFor = k
+              sentMark = 1 + int(random(1000000000))
+              busyAt = now ?? 0
+              said = ""
+              reply = run("r=$(printf %s ${sh(toJson({src: c.src, id: c.id, n: o.n, sig: c.sig}))} | ${decideSsh}); x=$?; [ -n \"$r\" ] || r=null; printf '{\"n\":%s,\"r\":%s,\"x\":%s}' ${sentMark} \"$r\" $x")
+            }
+          }
+          Key { word: busy == "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}" && busyN == o.n ? "…" : "${o.n} ${o.label}"; strong: strong }
         }
+      } else {
+        Key { word: "${o.n} ${o.label}"; quiet: true }
       }
-      Key { word: busy == "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}" && busyN == o.n ? "…" : "${o.n} ${o.label}"; strong: strong }
     }
   }
 
@@ -188,26 +197,19 @@ widget "decisions" {
       }
       if !usable {
         Text { text: why; fontSize: 13; color: red; maxLines: 2 }
-      } else if !live {
-        // Not armed yet: the choices can be read, not pressed. They are plain text, so a tap that lands here sends nothing.
-        Column {
-          gap: 4
-          for o, i in ordered key "${o.n}" {
-            Text { text: "${o.n} ${o.label}"; fontSize: 15; color: muted; maxLines: 2 }
-          }
-        }
       } else if side {
+        // The same boxes before and after the show tap; only `live` changes, so nothing moves.
         Row {
           gap: 8
           for o, i in ordered key "${o.n}" {
-            Answer { c: c; o: o; strong: c.recommended != null && o.n == c.recommended; weight: 1 }
+            Answer { c: c; o: o; strong: c.recommended != null && o.n == c.recommended; live: live; weight: 1 }
           }
         }
       } else {
         Column {
           gap: 6
           for o, i in ordered key "${o.n}" {
-            Answer { c: c; o: o; strong: c.recommended != null && o.n == c.recommended }
+            Answer { c: c; o: o; strong: c.recommended != null && o.n == c.recommended; live: live }
           }
         }
       }
@@ -215,8 +217,8 @@ widget "decisions" {
         Text { text: said; fontSize: 13; color: said == "sent" ? foreground : red; maxLines: 2 }
       }
       if usable && !live {
-        // The show key sits below the choices and never where an answer key is drawn: a second tap of a double tap
-        // lands on the gap that takes its place, not on a live key.
+        // The show key sits below the choices. Once it is tapped, a copy of it stays in its place, invisible and with no tap,
+        // so the next row does not move and a second tap of a double tap lands on nothing.
         Box {
           fill: width
           onTap: {
@@ -227,7 +229,11 @@ widget "decisions" {
           Key { word: "show ${join(range(len(ordered)).map(i => "${i + 1}"), " · ")}"; strong: true }
         }
       } else if usable {
-        Box { fill: width; height: 48 }
+        Box {
+          fill: width
+          opacity: 0
+          Key { word: "show ${join(range(len(ordered)).map(i => "${i + 1}"), " · ")}"; strong: true }
+        }
       }
       if len(asks) > 1 {
         Box {
