@@ -95,7 +95,7 @@ class OrmusDecisionsTileTest {
         val t = tile(feed(first))
         val sends = t.tapAll(program.root).filter { it.startsWith("run") }
         assertEquals("taps every key in order: the first sends, the second waits: $sends", 1, sends.size)
-        assertTrue("${t.lines(program.root)}", "…" in t.lines(program.root))
+        assertTrue("a busy tile says it is sending: ${t.lines(program.root)}", "sending…" in t.lines(program.root))
         assertEquals(keyFirst, t.text("busy"))
     }
 

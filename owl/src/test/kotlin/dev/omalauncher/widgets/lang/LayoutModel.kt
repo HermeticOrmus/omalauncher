@@ -11,7 +11,8 @@ import kotlin.math.min
  * `gap` (8) and shares the width left over among its `weight`ed children, a Box overlays its children, `padding: [h, v]`
  * is horizontal h and vertical v, `height`/`width` are fixed, and a Text is a line of [lineHeight] times its font size
  * (times [fontScale]) tall and 0.6 times that wide per character, wrapping up to `maxLines`. It is a model, not the
- * renderer: a test of a relation between two places holds under any of its parameters.
+ * renderer: it ignores bold, letter spacing, the font's real widths and word breaks (a Text wraps by character count), so a
+ * test may rely on it only for a relation between two places that holds under any line height, font scale and width.
  */
 internal class LayoutModel(
     private val host: TileHost,

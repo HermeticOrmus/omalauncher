@@ -4,7 +4,7 @@ widget "decisions" {
   size: 6x4
   minSize: 4x3
 
-  meta { owl: 13; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, oldest first. Each ask shows its choices as quiet text, the recommended one first; the show key arms the ask, and only then does a tap on a choice send it (the recommended key in gold) to sg's decide tool, which sends it to the orchestrator. The phone sends a choice's number, never text. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.0"; license: "MIT"; category: "productivity" }
+  meta { owl: 13; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, oldest first. Each ask shows its choices as dimmed keys that do nothing, the recommended one first; the show key arms the ask, and a tap on a choice sends it (the recommended key in gold) only once it is armed and 0.7 s have passed to sg's decide tool, which sends it to the orchestrator. The phone sends a choice's number, never text. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.0"; license: "MIT"; category: "productivity" }
 
   // sg's decisions feed (ormus-feeds): the open asks of each orchestrator and the documents on the reMarkable. It is
   // read-only; an answer goes through the decide tool below, which checks it all again.
@@ -99,7 +99,10 @@ widget "decisions" {
   // An ask can be answered only with a signature of its own and at least one choice: the tool refuses a send without them.
   let sigOk = card != null && card.sig != null && card.sig != ""
   let cardKey = card == null ? "" : "${card.src}|${card.id}|${card.sig}|${card.recommended ?? 0}"
-  let live = card != null && sigOk && armed == cardKey
+  // `time` counts from the frame clock's start, and the clock restarts when the tile is drawn anew: an arm time in the
+  // future means the ask was armed before that restart, so it is not armed now (its show key comes back, never keys that
+  // look live and do nothing).
+  let live = card != null && sigOk && armed == cardKey && time >= armedAt
   // The ask on screen is always one the feed lists: when the pick is empty or no longer listed (the first read, an
   // answered ask, a feed that dropped it), the first ask is put on screen, not armed: its keys wait for the show tap.
   when len(keys) > 0 && (indexOf(keys, pick) ?? -1) < 0 {
@@ -107,7 +110,7 @@ widget "decisions" {
   }
   // Armed means "this ask, as drawn": when the card on screen is another one, or none, nothing is armed, so an ask that
   // leaves and comes back is shown again with its show key.
-  when armed != "" && armed != cardKey {
+  when armed != "" && (armed != cardKey || time < armedAt) {
     armed = ""
   }
   let nextAt = at + 1 < len(keys) ? at + 1 : 0
@@ -118,7 +121,7 @@ widget "decisions" {
   // The headline's right side, in order: the feed's trouble, then how the last answer went when its ask is not on screen.
   let away = said != "" && fresh && (card == null || saidFor != "${card.src}|${card.id}|${card.sig}|${card.recommended ?? 0}")
   let trouble = down || lag || (data != null && (data.errors ?? 0) > 0)
-  let status = f == null ? "…" : down ? "sg doesn't answer" : lag ? "as of ${floor((now - data.generated) / 60)}m ago" : data != null && (data.errors ?? 0) > 0 ? "${data.errors} unreadable" : away ? said : ""
+  let status = f == null ? "…" : down ? "sg doesn't answer" : lag ? "as of ${floor((now - data.generated) / 60)}m ago" : data != null && (data.errors ?? 0) > 0 ? "${data.errors} unreadable" : away ? said : busy != "" ? "sending…" : ""
 
   let rm = data != null && len(data.remarkable ?? []) > 0 ? data.remarkable[0] : null
   // The line leaves out what the row lacks: no empty name, no count of nothing, "1 needs" but "2 need".
@@ -162,7 +165,9 @@ widget "decisions" {
           onTap: {
             // Only the ask on screen and armed, by its name now: a feed read can put another one here before the next draw.
             let k = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
-            if busy == "" && k == pick && k == armed && c.sig != null && c.sig != "" && time - armedAt >= 0.7 {
+            if time < armedAt {
+              armed = ""
+            } else if busy == "" && k == pick && k == armed && c.sig != null && c.sig != "" && time - armedAt >= 0.7 {
               busy = k
               busyN = o.n
               sentFor = k
@@ -172,7 +177,7 @@ widget "decisions" {
               reply = run("r=$(printf %s ${sh(toJson({src: c.src, id: c.id, n: o.n, sig: c.sig}))} | ${decideSsh}); x=$?; [ -n \"$r\" ] || r=null; printf '{\"n\":%s,\"r\":%s,\"x\":%s}' ${sentMark} \"$r\" $x")
             }
           }
-          Key { word: busy == "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}" && busyN == o.n ? "…" : "${o.n} ${o.label}"; strong: strong }
+          Key { word: "${o.n} ${o.label}"; strong: strong; quiet: busy == "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}" && busyN == o.n }
         }
       } else {
         Key { word: "${o.n} ${o.label}"; quiet: true }
@@ -230,9 +235,10 @@ widget "decisions" {
           fill: width
           onTap: {
             let k = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
+            // The arm time first: while it is still in the future a `when` would take the arming back.
+            armedAt = time
             pick = k
             armed = k
-            armedAt = time
           }
           Key { word: "show ${join(range(len(ordered)).map(i => "${i + 1}"), " · ")}"; strong: true }
         }
