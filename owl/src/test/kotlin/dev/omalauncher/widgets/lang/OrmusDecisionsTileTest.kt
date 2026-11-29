@@ -648,7 +648,7 @@ class OrmusDecisionsTileTest {
             for ((width, height) in listOf(324 to 206.0, 376 to 241.0)) {
                 for (scale in listOf(1.0, 1.3)) {
                     val where = "$name, content ${width}x${height.toInt()}, font scale $scale"
-                    val t = tile(feed(ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", labels = labels, replies = replies), second), pick = null, width = width + 24)
+                    val t = tile(feed(ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", labels = labels, replies = replies), second, remarkable = """[{"src": "TMS", "doc": "Replay plan", "sent": null, "review": 2}]"""), pick = null, width = width + 24)
                     val model = LayoutModel(t, program, scale)
                     var tall = model.hits(width)
                     var real = model.hits(width, height)
@@ -739,5 +739,76 @@ class OrmusDecisionsTileTest {
         }
         val noLabel = armedOnScreen(raw("[${rawAsk(choices = """[{"n": 1, "reply": "send keep"}]""")}]"))
         assertTrue("a missing label is refused too: ${noLabel.lines(program.root)}", noLabel.tapAll(program.root).none { it.startsWith("run") } && noLabel.lines(program.root).none { it.startsWith("show") })
+    }
+
+    @Test fun eachAskScrollsFromItsOwnTop() {
+        // The scroll position lives in the slot of the scrolling Column; a `for` keyed by the ask's full name gives each ask a
+        // slot of its own, so the next ask opens at its question, not where the last one was scrolled to. Only a device or
+        // the emulator shows the scroll resetting itself.
+        val onFirst = tile(feed(first, second), pick = keyFirst, armed = null).scrollKeys(program.root)
+        val onSecond = tile(feed(first, second), pick = keySecond, armed = null).scrollKeys(program.root)
+        assertEquals("one scrolling slot, keyed by the ask's full name", listOf(keyFirst), onFirst)
+        assertEquals(listOf(keySecond), onSecond)
+    }
+
+    private val sgReadable: Set<Int> by lazy {
+        java.io.File("src/test/resources/sg-readable.txt").readLines().filterNot { it.startsWith("#") || it.isBlank() }.map { it.trim().toInt(16) }.toSet()
+    }
+
+    private fun tilePattern() = Regex((tile(feed(first)).let { it.text("badChars") }))
+
+    @Test fun theTilesPatternRefusesEveryCodePointSgRefuses() {
+        // sg's rule is the allow-list `readable` (ormus-feeds feeds/decisions.py); sg-readable.txt lists every code point it
+        // accepts (gen-sg-readable.py next to it). The tile must accept nothing sg refuses.
+        val bad = tilePattern()
+        val letsThrough = ArrayList<String>()
+        for (cp in 0..0x10FFFF) {
+            if (cp in 0xD800..0xDFFF || cp in sgReadable) continue
+            if (!bad.containsMatchIn("x" + String(Character.toChars(cp)) + "x")) letsThrough += "U+%04X %s".format(cp, Character.getName(cp))
+        }
+        assertTrue("${letsThrough.size} code points sg refuses that the tile lets through: ${letsThrough.take(40)}", letsThrough.isEmpty())
+    }
+
+    @Test fun theTileRefusesWhatSgWillRefuseAndAllowsWhatSgAllows() {
+        val bad = tilePattern()
+        assertTrue("the null notehead draws as nothing: sg will refuse it too", bad.containsMatchIn("x\uD834\uDD59x"))
+        for (c in "\u00aa\u00ba\u00b5") assertFalse("U+%04X is allowed (Spanish ordinals, micro)".format(c.code), bad.containsMatchIn("x${c}x"))
+        val everyday = "¿¡«»“”‘’‚„–—…€£\$¢°•·×÷±§¶©®™ñÑáéíóúüÁÉÍÓÚÜçÇàèìòùâêîôûäëïöÿ@#%&*()[]{}<>|~^_+=:;,.!?'\"/`¨´¸ªº¹²³½¼¾"
+        for (c in everyday) assertFalse("$c is everyday text", bad.containsMatchIn("x${c}x"))
+    }
+
+    @Test fun aReplyThatStartsWithACommandCharacterOrEndsWithABackslashGivesNoLiveKeys() {
+        for ((name, reply) in mapOf("a dash" to "-rf", "a slash" to "/clear", "a bang" to "!ls", "a hash" to "#note", "an at" to "@file", "a question mark" to "?help", "a trailing backslash" to "go on\\\\")) {
+            val t = armedOnScreen(raw("[${rawAsk(choices = replyVariant("\"$reply\""))}]"))
+            val lines = t.lines(program.root)
+            assertTrue("$name: $lines", "reply not shown: answer it in the terminal" in lines)
+            assertTrue("$name: nothing sends", t.tapAll(program.root).none { it.startsWith("run") })
+        }
+    }
+
+    @Test fun aMarkAloneRefusesAReply() {
+        // U+1D16D is a spacing combining mark in a script the tile otherwise passes: only the mark rule catches it.
+        val t = armedOnScreen(raw("[${rawAsk(choices = replyVariant("\"send\\ud834\\udd6ddrop\""))}]"))
+        assertTrue("${t.lines(program.root)}", "reply not shown: answer it in the terminal" in t.lines(program.root))
+    }
+
+    @Test fun aLabelMustBeATextWithNoSpaceAtEitherEndAndNoDoubleSpace() {
+        for ((name, label) in mapOf("empty" to "\"\"", "a number" to "5", "a trailing space" to "\"Hold \"", "a double space" to "\"Ho  ld\"", "only a space" to "\" \"")) {
+            val choices = """[{"n": 1, "label": "keep", "reply": "send keep"}, {"n": 2, "label": $label, "reply": "send drop"}]"""
+            val t = armedOnScreen(raw("[${rawAsk(choices = choices)}]"))
+            val lines = t.lines(program.root)
+            assertTrue("$name: $lines", "label not shown: answer it in the terminal" in lines)
+            assertFalse("$name: no key", lines.any { it.startsWith("show") } || t.hasKey(program.root, "1 keep"))
+            assertTrue("$name: nothing sends", t.tapAll(program.root).none { it.startsWith("run") })
+        }
+    }
+
+    @Test fun aLongLabelIsDrawnWholeNotCutAtTwoLines() {
+        val label = "l".repeat(120)
+        val t = tile(feed(ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", labels = listOf(label, "drop"))), pick = null)
+        assertFalse("no maxLines on a label's text", t.textHasProp(program.root, "1 $label", "maxLines"))
+        val model = LayoutModel(t, program)
+        model.hits(324, 206.0)
+        assertTrue("a maxLines cut is reported: ${model.cuts.map { it.take(10) }}", model.cuts.isEmpty())
     }
 }

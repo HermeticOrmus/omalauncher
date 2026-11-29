@@ -99,10 +99,12 @@ internal class LayoutModel(
             "Text" -> {
                 val fs = (num(c, "fontSize") ?: 13.0) * fontScale
                 val s = (c.el.props["text"]?.invoke(c.env) as? Str)?.v ?: ""
-                val chars = max(1.0, floor(inner / (0.6 * fs)))
-                val need = min(num(c, "maxLines") ?: 1e9, max(1.0, ceil(s.length / chars)))
+                val chars = max(1.0, floor(inner / (0.6 * fs) + 1e-6))
+                val natural = max(1.0, ceil(s.length / chars))
+                val need = min(num(c, "maxLines") ?: 1e9, natural)
                 val fit = if (innerH == inf) need else min(need, floor(innerH / (lineHeight * fs)))
-                if (fit < need && out != null) cuts += s
+                // A maxLines below what the text needs ends it in an ellipsis: a cut like any other.
+                if ((fit < need || need < natural) && out != null) cuts += s
                 cw = min(inner, s.length * 0.6 * fs)
                 ch = fit * lineHeight * fs
             }

@@ -200,6 +200,45 @@ internal class TileHost(
         return found ?: error("no Text reads that")
     }
 
+    /**
+     * The keys of the `for` loops that hold a scrolling Column, one per item it lists now. A scroll position lives in the
+     * slot of its Column, and Compose keeps a slot per `for` key: a key that names the ask gives each ask its own.
+     */
+    fun scrollKeys(nodes: List<WNode>): List<String> {
+        val out = ArrayList<String>()
+        fun holdsScroll(ns: List<WNode>): Boolean =
+            ns.any { n ->
+                when (n) {
+                    is WNode.Element -> (n.kind == "Column" && n.props.containsKey("scroll")) || holdsScroll(n.children)
+                    is WNode.If -> holdsScroll(n.then) || holdsScroll(n.orElse)
+                    is WNode.For -> holdsScroll(n.body)
+                    is WNode.Lets -> holdsScroll(n.children)
+                    is WNode.Use -> holdsScroll(n.body)
+                    is WNode.Draw -> false
+                }
+            }
+        fun walk(ns: List<WNode>, env: Env) {
+            for (n in ns) {
+                when (n) {
+                    is WNode.Element -> walk(n.children, env)
+                    is WNode.If -> walk(if (n.cond(env).truthy) n.then else n.orElse, env)
+                    is WNode.For -> {
+                        Builtins.iterable(n.list(env)).forEachIndexed { i, v ->
+                            val e = env.child(v, Num(i.toDouble()))
+                            if (holdsScroll(n.body)) out += n.key?.invoke(e)?.let { (it as? Str)?.v ?: "$it" } ?: "(no key)"
+                            walk(n.body, e)
+                        }
+                    }
+                    is WNode.Lets -> walk(n.children, env.lets(n.values))
+                    is WNode.Use -> walk(n.body, Env(this, Env.root(this), Array(n.args.size) { i -> { n.args[i](env) } }))
+                    is WNode.Draw -> {}
+                }
+            }
+        }
+        budget.run { walk(nodes, Env.root(this)) }
+        return out
+    }
+
     /** The opacity of the first Box that has an opacity and reads [word], or null with none. */
     fun opacityOf(
         nodes: List<WNode>,
