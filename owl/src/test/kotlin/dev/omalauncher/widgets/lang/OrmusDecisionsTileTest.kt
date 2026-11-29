@@ -34,8 +34,8 @@ class OrmusDecisionsTileTest {
 
     private val first = ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", recommended = 2)
     private val second = ask("d2", "Which host runs the replay?", "bbbbbbbbbbbb", labels = listOf("sg", "Sun", "Mars"))
-    private val keyFirst = "TMS|d1|aaaaaaaaaaaa"
-    private val keySecond = "TMS|d2|bbbbbbbbbbbb"
+    private val keyFirst = "TMS|d1|aaaaaaaaaaaa|2"
+    private val keySecond = "TMS|d2|bbbbbbbbbbbb|0"
 
     private fun tile(
         f: Value,

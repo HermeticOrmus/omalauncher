@@ -11,8 +11,9 @@ widget "decisions" {
   source f = http("https://sg.tailb43a3a.ts.net/feeds/decisions.json") every 60s json timeout 20s status
   source now = clock every 1m
 
-  // One answer at a time. An ask is named by `src|id|sig`: the sig changes when the orchestrator rewrites the question
-  // or its choices, so a key drawn for the old text never sends under the new one, and a reply is read only for the
+  // One answer at a time. An ask is named by `src|id|sig|recommended`: the sig changes when the orchestrator rewrites the question
+  // or its choices, and the recommendation is part of the name because it orders the keys, so a key drawn for the old
+  // text or order never sends under the new one, and a reply is read only for the
   // ask it was sent for. `busy` is that name while a key is on its way, `busyN` the choice sent, `busyAt` when (clock
   // seconds), `sentFor` the ask of the last send and `sentMark` the number its reply carries back.
   state pick = ""
@@ -74,8 +75,8 @@ widget "decisions" {
   let listed = f != null && f.ok && f.out != null && f.out.asks != null
   let data = listed ? f.out : null
   // The feed lists the open asks oldest first; what was just answered or found gone is left out.
-  let asks = listed ? data.asks.filter(a => (indexOf(closed, "${a.src}|${a.id}|${a.sig}") ?? -1) < 0) : []
-  let keys = asks.map(a => "${a.src}|${a.id}|${a.sig}")
+  let asks = listed ? data.asks.filter(a => (indexOf(closed, "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}") ?? -1) < 0) : []
+  let keys = asks.map(a => "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}")
   let found = indexOf(keys, pick)
   let pinned = found != null && found >= 0
   let at = pinned ? found : 0
@@ -91,7 +92,7 @@ widget "decisions" {
   let down = f != null && data == null
   let fresh = now == null || now - busyAt < 120
   // The headline's right side, in order: the feed's trouble, then how the last answer went when its ask is not on screen.
-  let away = said != "" && fresh && (card == null || saidFor != "${card.src}|${card.id}|${card.sig}")
+  let away = said != "" && fresh && (card == null || saidFor != "${card.src}|${card.id}|${card.sig}|${card.recommended ?? 0}")
   let trouble = down || lag || (data != null && (data.errors ?? 0) > 0)
   let status = f == null ? "…" : down ? "sg doesn't answer" : lag ? "as of ${floor((now - data.generated) / 60)}m ago" : data != null && (data.errors ?? 0) > 0 ? "${data.errors} unreadable" : away ? said : ""
 
@@ -122,7 +123,7 @@ widget "decisions" {
       fill: width
       onTap: {
         // Only the ask on screen, by its name now: a feed read can put another one here before the next draw.
-        let k = "${c.src}|${c.id}|${c.sig}"
+        let k = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
         if busy == "" && k == pick {
           busy = k
           busyN = o.n
@@ -133,7 +134,7 @@ widget "decisions" {
           reply = run("r=$(printf %s ${sh(toJson({src: c.src, id: c.id, n: o.n, sig: c.sig}))} | ${decideSsh}); x=$?; [ -n \"$r\" ] || r=null; printf '{\"n\":%s,\"r\":%s,\"x\":%s}' ${sentMark} \"$r\" $x")
         }
       }
-      Key { word: busy == "${c.src}|${c.id}|${c.sig}" && busyN == o.n ? "…" : "${o.n} ${o.label}"; strong: strong }
+      Key { word: busy == "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}" && busyN == o.n ? "…" : "${o.n} ${o.label}"; strong: strong }
     }
   }
 
@@ -182,7 +183,7 @@ widget "decisions" {
           }
         }
       }
-      if said != "" && saidFor == "${c.src}|${c.id}|${c.sig}" {
+      if said != "" && saidFor == "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}" {
         Text { text: said; fontSize: 13; color: said == "sent" ? foreground : red; maxLines: 2 }
       }
       if !pinned {
@@ -190,7 +191,7 @@ widget "decisions" {
         // lands on the gap that takes its place, not on a live key.
         Box {
           fill: width
-          onTap: pick = "${c.src}|${c.id}|${c.sig}"
+          onTap: pick = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
           Key { word: "show ${join(range(len(ordered)).map(i => "${i + 1}"), " · ")}"; strong: true }
         }
       } else {
