@@ -3,6 +3,7 @@ package dev.omalauncher.widgets.runtime
 import android.graphics.Bitmap
 import android.util.Log
 import dev.omalauncher.upgrade.writeAtomically
+import dev.omalauncher.voice.VoiceKeyState
 import dev.omalauncher.widgets.lang.MAX_FPS
 import dev.omalauncher.widgets.lang.PersistedValues
 import dev.omalauncher.widgets.lang.TriggerKind
@@ -164,6 +165,12 @@ interface Services {
         owner: Any,
         word: String,
     ) {}
+
+    /** What the voice key of [owner]'s widget shows (see [dev.omalauncher.widgets.render.VoiceKeyNode]). */
+    fun voiceKeyState(owner: Any): VoiceKeyState = VoiceKeyState.IDLE
+
+    /** The loudness readings of [owner]'s take, for the voice key's bars; read by the key's node alone. */
+    fun voiceLevels(owner: Any): List<Float> = emptyList()
 
     /** The whole text of [owner]'s dictation that just ended, or null: what its `on said.final` may type. */
     fun heard(owner: Any): String? = null
@@ -1279,6 +1286,12 @@ class WidgetInstance(
      * component, so each node has one page.
      */
     private val browsers = HashMap<Any, EmbeddedBrowser>()
+
+    /** What this widget's voice key shows: its own dictation, read inside the node that draws it. */
+    fun voiceKeyState(): VoiceKeyState = services.voiceKeyState(this)
+
+    /** The loudness of this widget's take so far, for the key's bars: read inside the node, so only the node redraws. */
+    fun voiceLevels(): List<Float> = services.voiceLevels(this)
 
     fun terminal(
         node: Any,

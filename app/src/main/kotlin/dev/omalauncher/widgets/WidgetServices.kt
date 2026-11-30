@@ -301,6 +301,10 @@ class WidgetServices(
         word: String,
     ) = runtime.dictation.act(owner, word)
 
+    override fun voiceKeyState(owner: Any) = runtime.dictation.keyState(owner)
+
+    override fun voiceLevels(owner: Any) = runtime.dictation.levels(owner)
+
     override fun heard(owner: Any) = runtime.dictation.heard(owner)
 
     /** "work" or "clone" for an app in a profile beside the launcher's own, as the drawer marks it; null for its own. */

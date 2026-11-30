@@ -12,6 +12,7 @@ import dev.omalauncher.R
 import dev.omalauncher.ui.voice.Speech
 import dev.omalauncher.voice.AudioRecorder
 import dev.omalauncher.voice.OrmusVoice
+import dev.omalauncher.voice.VoiceKeyState
 import dev.omalauncher.voice.VoiceFlowClient
 import dev.omalauncher.widgets.lang.Null
 import dev.omalauncher.widgets.lang.Obj
@@ -104,6 +105,15 @@ class Dictation(
         )
     }
 
+    /** What the voice key shows for [owner]: its own dictation, as the source says it. */
+    fun keyState(owner: Any): VoiceKeyState {
+        val mine = this.owner === owner
+        return VoiceKeyState.of(mine && speech.listening, mine && speech.busy)
+    }
+
+    /** The loudness readings of [owner]'s take for the key's bars. Read by the key's node only, never by the widget's state. */
+    fun levels(owner: Any): List<Float> = if (this.owner === owner) speech.levels else emptyList()
+
     /** speech("start"), "stop", "toggle" or "cancel" from [owner]'s tap. */
     fun act(
         owner: Any,
@@ -115,7 +125,11 @@ class Dictation(
             // A tap while it listens ends the take; while sg works on it, drops it (OrmusVoice.tap).
             "toggle" -> if (this.owner === owner && (speech.listening || speech.busy)) speech.tap { } else start(owner)
             "stop" -> if (mine) speech.stop()
-            "cancel" -> if (this.owner === owner) speech.cancel()
+            // The note about a failed take goes with it ("dismiss" on the card).
+            "cancel" -> if (this.owner === owner) {
+                speech.cancel()
+                speech.error = null
+            }
         }
     }
 

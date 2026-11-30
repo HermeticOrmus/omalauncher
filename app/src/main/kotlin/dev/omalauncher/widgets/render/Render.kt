@@ -739,6 +739,7 @@ private fun Element(
             }
         }
         "Canvas" -> CanvasNode(p, mod.then(if (sized) Modifier else Modifier.fillMaxSize()))
+        "VoiceKey" -> VoiceKeyNode(inst, mod)
         "Shader" -> {
             val m = mod.then(if (sized) Modifier else Modifier.fillMaxSize())
             if (Build.VERSION.SDK_INT >= 33) {

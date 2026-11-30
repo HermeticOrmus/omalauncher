@@ -12,6 +12,9 @@ import androidx.compose.runtime.setValue
 interface TakeListener {
     fun onChunk(chunkMs: Int)
 
+    /** How loud the chunk just recorded was, 0 to 1 ([VoiceLevel]); for the voice key's bars. */
+    fun onLevel(level: Float) {}
+
     /** The microphone stopped giving audio: another app took it, say. */
     fun onFailed()
 }
@@ -77,7 +80,11 @@ class AudioRecorder(
                     }
                     pcm.append(chunk, 0, n)
                     val ms = n * 1000 / (rate * OrmusVoiceConfig.BYTES_PER_SAMPLE)
-                    post { listener.onChunk(ms) }
+                    val level = VoiceLevel.of(chunk, n)
+                    post {
+                        listener.onChunk(ms)
+                        listener.onLevel(level)
+                    }
                 }
                 chunk.fill(0)
             }, "ormus-voice-record").also { it.start() }
@@ -140,6 +147,13 @@ class OrmusVoice(
 
     var error by mutableStateOf<String?>(null)
 
+    /**
+     * The last loudness readings of the take, the newest last, for the voice key's bars. Read only by the key's own
+     * node, so a new one redraws that node and nothing else of the widget.
+     */
+    var levels by mutableStateOf<List<Float>>(emptyList())
+        private set
+
     /** The take sent last; an answer for any other one is dropped. */
     private var token: CancelToken? = null
     private var onDone: ((String) -> Unit)? = null
@@ -149,6 +163,7 @@ class OrmusVoice(
     fun start(onDone: (String) -> Unit) {
         cancel()
         error = null
+        levels = emptyList()
         elapsedMs = 0
         this.onDone = onDone
         val listener =
@@ -157,6 +172,10 @@ class OrmusVoice(
                     if (!listening) return
                     elapsedMs += chunkMs
                     if (elapsedMs >= OrmusVoiceConfig.MAX_TAKE_MS) stop()
+                }
+
+                override fun onLevel(level: Float) {
+                    if (listening) levels = VoiceKeyBars.keep(levels + level)
                 }
 
                 override fun onFailed() {
@@ -177,6 +196,7 @@ class OrmusVoice(
     fun stop() {
         if (!listening) return
         listening = false
+        levels = emptyList()
         val pcm = recorder.stop()
         val done = onDone
         onDone = null
@@ -225,6 +245,7 @@ class OrmusVoice(
     /** Ends the take, or drops the answer still coming, and forgets it. */
     fun cancel() {
         onDone = null
+        levels = emptyList()
         if (listening) {
             listening = false
             recorder.cancel()
