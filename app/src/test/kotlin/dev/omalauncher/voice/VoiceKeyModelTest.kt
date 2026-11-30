@@ -95,4 +95,18 @@ class VoiceKeyModelTest {
         assertTrue("shown again after its last key left: counted from one", keys.gone(b))
         assertTrue("a key never counted ends the take: a miss cancels, never keeps a mic on", keys.gone(Any()))
     }
+
+    /**
+     * A key that goes out of sight (its home page swiped away, its screen hidden) after it was in sight ends its widget's
+     * take; one that was never in sight does nothing (a page laid out ahead of the swipe reads as out of sight first).
+     */
+    @Test fun aKeyThatLeavesSightAfterItWasSeenEndsTheTakeOnce() {
+        val sight = VoiceKeySight()
+        assertFalse("never seen yet", sight.hidden(true))
+        assertFalse(sight.hidden(false))
+        assertTrue("seen, then out of sight", sight.hidden(true))
+        assertFalse("once", sight.hidden(true))
+        assertFalse(sight.hidden(false))
+        assertTrue("and again after it came back", sight.hidden(true))
+    }
 }

@@ -458,6 +458,58 @@ class OrmusCommsScreenTest {
         }
     }
 
+    /**
+     * The speak row is last on the card, so the text that comes moves no key of the card: the open key stays where it was
+     * while sg worked, and the send key comes under it (the review of b2c6abb1: the send key took the open key's place).
+     */
+    @Test fun theTakeComesUnderTheCardsKeysSoNoneOfThemMoves() {
+        for ((width, scale) in listOf(324 to 1.0, 376 to 1.3)) {
+            for (take in listOf("ok", "mañana a las 3 y media, gracias por esperar")) {
+                val t = speaking()
+                t.clock = 3.0
+                t.tap(screen, mic)
+                t.hear("voice", listening = true)
+                t.clock = 5.0
+                t.tap(screen, stop)
+                t.hear("voice", busy = true)
+                val before = LayoutModel(t, program, scale).hits(width, nodes = screen)
+                t.dictated("voice", take)
+                val after = LayoutModel(t, program, scale).hits(width, nodes = screen)
+                val open = before.single { it.label == "open in WhatsApp" }
+                assertEquals("width $width, $take: the open key moved", open, after.single { it.label == "open in WhatsApp" })
+                val send = after.single { it.label == "send" }
+                assertTrue("width $width, $take: $open $send", send.y0 >= open.y1)
+            }
+        }
+    }
+
+    /** Whatever moved as the text came, the send key does nothing for 0.7 s after it shows, however long sg took. */
+    @Test fun aSendTapWithinSevenTenthsOfASecondOfTheTextShowingDoesNothing() {
+        val t = speaking()
+        t.clock = 3.0
+        t.tap(screen, mic)
+        t.hear("voice", listening = true, text = "so far")
+        t.clock = 5.0
+        t.tap(screen, stop)
+        t.hear("voice", busy = true)
+        t.clock = 9.0
+        t.dictated("voice", "mañana")
+        t.clock = 9.3
+        assertTrue("0.3 s after the text showed: ${t.actions}", t.tap(screen, "send").none { it.startsWith("run") })
+        t.clock = 9.8
+        assertEquals(1, t.tap(screen, "send").count { it.startsWith("run") })
+    }
+
+    @Test fun aMicTappedWithinSevenTenthsOfASecondOfAnotherCardShowingStartsNothing() {
+        val t = TileHost(program, two(), runWhen = true).also { it.set("pick", Str(card)) }
+        t.clock = 10.0
+        t.set("pick", Str("bbbbbbbbbbbb|are you there?"))
+        t.clock = 10.3
+        assertTrue("${t.actions}", t.tap(screen, mic).none { it.startsWith("speech") })
+        t.clock = 10.8
+        assertEquals(listOf("speech start"), t.tap(screen, mic))
+    }
+
     @Test fun noDrawingOfTheSpeakRowReadsTime() {
         for (name in listOf("idle", "listening", "text", "sending")) {
             val t = speaking()

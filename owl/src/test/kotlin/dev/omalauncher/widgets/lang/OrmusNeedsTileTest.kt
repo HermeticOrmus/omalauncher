@@ -531,6 +531,74 @@ class OrmusNeedsTileTest {
         assertEquals("c3new", u.text("voiceFor"))
     }
 
+    /** The layout model gives a key the height it measured: bounded or not, the option keys are as tall (a rounding slip once made them 0 lines). */
+    @Test fun aBoundedTileGivesTheKeysTheirFullHeight() {
+        val t = speakTile(newest)
+        val free = LayoutModel(t, program).hits(324).single { it.label == "1 tile" }
+        val bounded = LayoutModel(t, program).hits(324, 600.0).single { it.label == "1 tile" }
+        assertEquals(free, bounded)
+    }
+
+    /**
+     * On its default 6x4 (254 dp) and its smallest 4x3 (about 190 dp) the card scrolls, as the decisions card does: a take is
+     * never cut, and its send key is whole under it, never a strip under a clipped text (the review of b2c6abb1).
+     */
+    @Test fun onASmallTileTheCardScrollsSoTheTakeIsWholeAndItsSendKeyWhole() {
+        val long = "use the tile, and keep Mercurio for the rest ".repeat(3).trim()
+        for ((width, height) in listOf(324 to 254.0, 216 to 190.0)) {
+            for (q in listOf(newest, older)) {
+                val id = if (q == newest) "c3new" else "a1old"
+                val t = TileHost(program, store(q), now = NOW, runWhen = true).also { it.set("pick", Str(id)) }
+                speakTo(t, long)
+                val model = LayoutModel(t, program)
+                val hits = model.hits(width, height)
+                assertFalse("$width x $height, $id: the take is cut: ${model.cuts}", long in model.cuts)
+                val send = hits.single { it.label == "send" }
+                assertTrue("$width x $height, $id: the send key is whole: $send", send.y1 - send.y0 >= 40)
+            }
+        }
+    }
+
+    @Test fun aSendTapWithinSevenTenthsOfASecondOfTheTextShowingDoesNothing() {
+        val t = speakTile(newest)
+        t.clock = 3.0
+        t.tap(program.root, mic)
+        t.hear("voice", listening = true, text = "so far")
+        t.clock = 5.0
+        t.tap(program.root, stop)
+        t.hear("voice", busy = true)
+        t.clock = 9.0
+        t.dictated("voice", "use the tile")
+        t.clock = 9.3
+        t.tap(program.root, "send")
+        assertTrue("0.3 s after the text showed: ${t.actions}", posts(t).isEmpty())
+        t.clock = 9.8
+        t.tap(program.root, "send")
+        assertEquals(1, posts(t).size)
+    }
+
+    @Test fun aMicTappedWithinSevenTenthsOfASecondOfAnotherCardShowingStartsNothing() {
+        val t = speakTile(older, newest)
+        t.clock = 10.0
+        t.set("pick", Str("a1old"))
+        t.clock = 10.3
+        assertTrue("${t.actions}", t.tap(program.root, mic).none { it.startsWith("speech") })
+        t.clock = 10.8
+        assertEquals(listOf("speech start"), t.tap(program.root, mic))
+    }
+
+    @Test fun aLateGoodAnswerForAnotherCardLeavesATakeOnThisOneAlone() {
+        val t = speakTile(older, newest)
+        t.set("sentFor", Str("a1old"))
+        t.clock = 3.0
+        t.tap(program.root, mic)
+        t.hear("voice", listening = true, text = "so far")
+        t.actions.clear()
+        t.fire("sent", Json.parse("""{"code": 200, "ok": true, "out": {"id": "a1old", "state": "answered", "via": "launcher"}, "err": ""}"""))
+        assertFalse("${t.actions}", "speech cancel" in t.actions)
+        assertEquals("c3new", t.text("voiceFor"))
+    }
+
     @Test fun aMicWithNothingToListenWithOrAnAnswerInFlightStartsNothing() {
         val off = speakTile(newest)
         off.hear("voice", available = false)

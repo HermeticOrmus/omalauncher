@@ -1302,6 +1302,63 @@ class OrmusDecisionsTileTest {
         }
     }
 
+    /**
+     * The send key does nothing for 0.7 s after the text shows, however long sg took: the text moves what was under the
+     * speak key, and a tap meant for that lands on nothing (the review of b2c6abb1).
+     */
+    @Test fun aSendTapWithinSevenTenthsOfASecondOfTheTextShowingDoesNothing() {
+        val t = tile(feed(first))
+        t.clock = 3.0
+        t.tap(program.root, mic)
+        t.hear("voice", listening = true, text = "so far")
+        t.clock = 5.0
+        t.tap(program.root, stop)
+        t.hear("voice", busy = true)
+        t.clock = 9.0
+        t.dictated("voice", "ship it")
+        t.clock = 9.3
+        assertTrue("0.3 s after the text showed: ${t.actions}", t.tap(program.root, "send").none { it.startsWith("run") })
+        t.clock = 9.8
+        assertEquals(1, t.tap(program.root, "send").count { it.startsWith("run") })
+    }
+
+    /** A double tap on next must not start the next ask's mic: the mic waits 0.7 s after another ask shows. */
+    @Test fun aMicTappedWithinSevenTenthsOfASecondOfAnotherAskShowingStartsNothing() {
+        val t = tile(feed(first, second))
+        t.clock = 10.0
+        t.tap(program.root, "next")
+        assertEquals(keySecond, t.text("pick"))
+        t.clock = 10.3
+        assertTrue("a double tap on next: ${t.actions}", t.tap(program.root, mic).none { it.startsWith("speech") })
+        t.clock = 10.8
+        assertEquals(listOf("speech start"), t.tap(program.root, mic))
+    }
+
+    /** A good answer that comes late for another ask (the clock freed the keys) leaves a take on the ask on screen alone. */
+    @Test fun aLateGoodAnswerForAnotherAskLeavesATakeOnThisOneAlone() {
+        val t = tile(feed(first, second))
+        t.set("sentFor", Str(keySecond))
+        t.set("sentMark", Num(5.0))
+        t.clock = 3.0
+        t.tap(program.root, mic)
+        t.hear("voice", listening = true, text = "so far")
+        t.actions.clear()
+        t.fire("reply", answer("""{"ok": true, "r": "sent"}"""))
+        assertFalse("${t.actions}", "speech cancel" in t.actions)
+        assertEquals(keyFirst, t.text("voiceFor"))
+    }
+
+    /** "tap show again" is about the choice keys: it shows with them, above the speak row, after a spoken send too. */
+    @Test fun theTapShowAgainLineShowsWithTheChoicesAfterASpokenSend() {
+        val t = tile(feed(first))
+        t.set("sayText", bool(true))
+        t.set("armedAt", Num(5000.0))
+        t.clock = 3.0
+        assertTrue(t.tap(program.root, "2 drop").none { it.startsWith("run") })
+        val lines = t.lines(program.root)
+        assertTrue("$lines", "tap show again" in lines && lines.indexOf("tap show again") < lines.indexOf(mic))
+    }
+
     @Test fun eachAnswerOfTheToolReadsAsForAChoiceAndASentTextClosesTheAsk() {
         for ((outcome, line) in mapOf("sent" to "sent", "changed" to "it changed: the new one is next", "gone" to "already answered or closed", "held" to "held: answer it in the terminal")) {
             val t = tile(feed(first, second))
