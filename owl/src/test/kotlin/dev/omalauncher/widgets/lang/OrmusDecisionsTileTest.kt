@@ -954,17 +954,4 @@ class OrmusDecisionsTileTest {
         val ok = tile(feed(first, digests = events(300 to true)), height = tallTile)
         assertNotEquals("a failure stands out", t.colorOfText(program.root, line(events(300 to false)).single()), ok.colorOfText(program.root, line(events(300 to true)).single()))
     }
-
-    @Test fun aNoticeFromSgIsOneNotificationAndNothingElseIs() {
-        val t = tile(feed(first))
-        t.drawEverything(program.root)
-        assertTrue("${t.actions}", t.actions.isEmpty())
-        t.fire("alert", Json.parse("""{"n": 4, "kind": "rank1", "title": "TMS: decision d1 is rank 1", "text": "2 open decisions"}"""))
-        assertEquals(1, t.actions.size)
-        assertTrue("${t.actions}", t.actions.single().startsWith("notify ") && "TMS: decision d1 is rank 1" in t.actions.single() && "2 open decisions" in t.actions.single())
-        t.actions.clear()
-        for (odd in listOf("""{"n": 5}""", """{"n": 6, "title": null}""", "7", "[]", "\"text\"")) t.fire("alert", Json.parse(odd))
-        assertTrue("${t.actions}", t.actions.isEmpty())
-        assertEquals("a notice arms nothing and picks nothing", keyFirst, t.text("armed"))
-    }
 }

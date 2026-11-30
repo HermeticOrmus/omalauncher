@@ -1,10 +1,10 @@
 widget "decisions" {
-  page: 2
-  order: 3
-  size: 6x4
+  page: 1
+  order: 0
+  size: 6x9
   minSize: 4x3
 
-  meta { owl: 13; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, oldest first. Each ask shows its choices as dimmed keys that do nothing, the recommended one first; the show key arms the ask, and a tap on a choice sends it (the recommended key in gold) only once it is armed and 0.7 s have passed to sg's decide tool, which sends it to the orchestrator. The phone sends a choice's number, never text. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.0"; license: "MIT"; category: "productivity" }
+  meta { owl: 13; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, in the feed's order (the lowest rank first). A tall tile (480 dp) also lists the first three, a tap on one shows it, and says when the last digest went or that its upload failed. Each ask shows its choices as dimmed keys that do nothing, the recommended one first; the show key arms the ask, and a tap on a choice sends it (the recommended key in gold) only once it is armed and 0.7 s have passed to sg's decide tool, which sends it to the orchestrator. The phone sends a choice's number, never text. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.1"; license: "MIT"; category: "productivity" }
 
   // sg's decisions feed (ormus-feeds): the open asks of each orchestrator and the documents on the reMarkable. It is
   // read-only; an answer goes through the decide tool below, which checks it all again.
@@ -97,7 +97,7 @@ widget "decisions" {
   // `asks` must be a list: a map or a string is an unreadable feed, never "nothing waits on you".
   let listed = f != null && f.ok && f.out != null && f.out.asks != null && startsWith(toJson(f.out.asks), "[")
   let data = listed ? f.out : null
-  // The feed lists the open asks oldest first; what was just answered or found gone is left out.
+  // The feed lists the open asks by rank, then those with none, oldest first; what was just answered or found gone is left out.
   let asks = listed ? data.asks.filter(a => (indexOf(closed, "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}") ?? -1) < 0) : []
   let keys = asks.map(a => "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}")
   let found = indexOf(keys, pick)
@@ -141,6 +141,17 @@ widget "decisions" {
   let rmCount = rm == null ? 0 : int(rm.review ?? 0) ?? 0
   let rmLine = rm == null ? "" : "On your reMarkable${rmDoc != "" ? ": ${rmDoc}" : ""}${rmCount > 0 ? " · ${rmCount} ${rmCount == 1 ? "needs" : "need"} a longer read" : ""}"
   let rmAgo = rm == null || rm.sent == null || now == null ? "" : "sent ${fmtAgo(rm.sent, now)} ago"
+
+  // A tall tile has room for the list and the digest line above the card. Their boxes have fixed heights and all of them
+  // are always there, also empty ones: the asks and the digests that come and go never move the keys under the thumb.
+  let tall = (tileHeight ?? 0) >= 480
+  let top = tall ? take(asks, 3) : []
+  let logs = data != null && startsWith(toJson(data.digests), "[") ? data.digests.filter(d => startsWith(toJson(d.events), "[") && len(d.events) > 0) : []
+  let log = len(logs) > 0 ? logs[0].events : []
+  let lastEvent = len(log) > 0 ? last(log) : null
+  let sentEvent = last(log.filter(e => e.ok))
+  let digestBad = lastEvent != null && !lastEvent.ok
+  let digestLine = data == null || now == null ? "" : lastEvent == null ? "no digest yet" : digestBad ? "digest upload failed ${fmtAgo(lastEvent.at, now)} ago${sentEvent == null ? "" : " · last sent ${fmtTime(sentEvent.at, "HH:mm")}"}" : "last digest ${fmtTime(lastEvent.at, "HH:mm")} · ${fmtAgo(lastEvent.at, now)} ago"
 
   // The choices as they are drawn: the recommended one first.
   // Choices must be a list; two with the same number draw one key (the first), so no two keys send the same number.
@@ -228,6 +239,39 @@ widget "decisions" {
     }
   }
 
+  // One row of the list: a tap puts that ask on the card, not armed. The question is cut to two lines here; the card
+  // shows it whole. A null ask is an empty row of the same height.
+  component TopRow(a) {
+    Box {
+      fill: width
+      height: 52
+      if a != null {
+        let k = "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}"
+        Box {
+          fill: width
+          height: 52
+          padding: [10, 2]
+          radius: 8 * corners
+          background: alpha(foreground, k == cardKey ? 0.14 : 0.04)
+          onTap: {
+            if k != pick {
+              pick = k
+              armed = ""
+            }
+          }
+          Row {
+            gap: 8
+            align: center
+            if a.rank != null {
+              Text { text: "rank ${a.rank}"; fontSize: 12; color: accent; maxLines: 1 }
+            }
+            Text { text: a.question; fontSize: 13; color: k == cardKey ? foreground : muted; weight: 1; maxLines: 2 }
+          }
+        }
+      }
+    }
+  }
+
   component Card(c) {
     Column {
       gap: 6
@@ -310,8 +354,23 @@ widget "decisions" {
     gap: 8
     Row {
       align: center
-      Text { text: len(asks) == 0 ? "decisions" : len(asks) == 1 ? "1 waits on you" : "${len(asks)} wait on you"; font: serif; fontSize: 20; bold: false; color: len(asks) > 0 ? red : foreground; weight: 1; maxLines: 1 }
+      Text { text: len(asks) == 0 ? "decisions" : len(asks) == 1 ? "1 waits on you" : "${len(asks)} wait on you"; font: serif; fontSize: tall ? 26 : 20; bold: false; color: len(asks) > 0 ? red : foreground; weight: 1; maxLines: 1 }
       Text { text: status; fontSize: 12; color: trouble || (away && said != "sent") ? red : muted; maxLines: 1 }
+    }
+    if tall {
+      Box {
+        fill: width
+        height: 26
+        Text { text: digestLine; fontSize: 13; color: digestBad ? red : muted; maxLines: 1 }
+      }
+      if card != null {
+        Column {
+          gap: 4
+          for i in range(3) key "${i}" {
+            TopRow { a: i < len(top) ? top[i] : null }
+          }
+        }
+      }
     }
     if card == null {
       Text { text: listed ? "nothing waits on you" : f == null ? "" : "no list to answer from"; fontSize: 15; color: listed ? accent : red; maxLines: 1 }
