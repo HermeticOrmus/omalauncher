@@ -76,13 +76,13 @@ class OrmusVoiceTest {
         cancel: CancelToken = CancelToken(),
     ) = VoiceFlowClient(OrmusVoiceConfig.dictateUrl(f.base)).transcribe(wav, cancel)
 
-    @Test fun theTakeIsPostedOnceAsAWavForAVerbatimText() {
+    @Test fun theTakeIsPostedOnceAsAWavWithNoStyleSoTheServerPicksItsOwn() {
         val f = fake()
         assertEquals(TranscribeResult.Text("dos"), send(f))
         val s = f.seen.single()
         assertEquals("POST", s.method)
         assertEquals("/voice/v1/dictate", s.path)
-        assertEquals("style=verbatim", s.query)
+        assertNull("no style query, as Mercurio's voice key sends none: the server picks its own", s.query)
         assertEquals("audio/wav", s.type)
         assertArrayEquals(wav, s.body)
     }
@@ -147,7 +147,8 @@ class OrmusVoiceTest {
 
     /** Only sg's voice: the one server address in the source, and no phone recognizer in the widgets' dictation. */
     @Test fun theOnlyServerIsSgAndThereIsNoFallback() {
-        assertEquals("https://sg.tailb43a3a.ts.net/voice/v1/dictate?style=verbatim", OrmusVoiceConfig.dictateUrl())
+        assertEquals("https://sg.tailb43a3a.ts.net/voice/v1/dictate", OrmusVoiceConfig.dictateUrl())
+        assertEquals("http://h/voice/v1/dictate", OrmusVoiceConfig.dictateUrl("http://h/voice"))
         val root = File("src/main/kotlin/dev/omalauncher")
         val flow = File(root, "voice/OrmusVoiceFlow.kt").readText() + File(root, "voice/OrmusVoice.kt").readText()
         assertEquals(listOf("https://sg.tailb43a3a.ts.net/voice"), Regex("""https?://[^\s"]+""").findAll(flow).map { it.value }.toList())
