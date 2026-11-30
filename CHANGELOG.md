@@ -13,12 +13,16 @@ What this fork adds to the release below it; none of it is in the Play build.
   (lines joined with one space) with a send key and a cancel key. Nothing goes by dictation: only his tap on send, 0.7 s
   or more after the stop tap, sends it, for the card it was spoken on; another card on screen drops the words and cancels
   the dictation. Decisions send {src, id, sig, text} to sg's decide tool (ormus-feeds PR #44), which types "Answer to <id>: <text>":
-  the card shows that whole line and checks it (500 characters in all), needs-you posts
-  {text, via: "launcher"} to the card's answer URL (the one exception to Mercurio answering agents), comms puts the words
-  in the chat's draft and a send key under the field sends it as the field does. The launcher's dictation no longer
-  asks sg's voice for `style=verbatim`: like Mercurio's voice key it sends no style and the server picks its own.
-  The speak key is Mercurio's own voice key as a new node, `VoiceKey` (owl 24): a mic, nine gold bars that follow the
-  voice, dim bars sweeping while sg works on the take, and under it a red line with dismiss when a take fails.
+  the card shows that whole line and checks it and the bare text as sg does (500 characters in all, no -/!#@? first),
+  needs-you posts {text, via: "launcher"} to the card's answer URL (the one exception to Mercurio answering agents),
+  and comms sends {k, text, sig} to sg's reply tool; the comms field keeps only what he typed. An answer that takes a
+  card's keys away (a choice, an option, a quick reply) ends a take still on for it, and so does the last speak key of
+  a widget leaving the screen (Back on the comms screen). Every launcher take still asks sg's voice for
+  `style=verbatim`: the key bar types the words as keys.
+  The speak key is Mercurio's own voice key as a new node, `VoiceKey` (owl 23, the fork's level: upstream gives 24 and
+  later to its own additions): a mic, nine gold bars that follow the voice (one each 200 ms, as in Mercurio), dim bars
+  sweeping while sg works on the take, its state read to a screen reader, and under it a red line with dismiss when a
+  take fails.
 
 - A tall decisions tile (700 dp or more: a whole page on Saturn) shows, above the card, when the last digest went (or
   that its upload failed, in red) and the first three open asks with their rank, one line each. A tap on one of them
