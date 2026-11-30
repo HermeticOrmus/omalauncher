@@ -18,8 +18,9 @@ What this fork adds to the release below it; none of it is in the Play build.
   and comms sends {k, text, sig} to sg's reply tool; the comms field keeps only what he typed. An answer that takes a
   card's keys away (a choice, an option, a quick reply) ends a take still on for it, and so does the last speak key of
   a widget leaving the screen (Back on the comms screen); a key that goes out of sight (its page swiped away) stops a
-  take still recording, and its text waits on the card. The send key waits 0.7 s from the moment the text shows, and the
-  mic 0.7 s after another card comes on screen. The speak row is last on each card, and the needs card scrolls, so a
+  take still recording, and its text waits on the card. The send key waits 0.7 s from the moment the text shows (on comms
+  also after a line about another send or a change of the field), and the mic 0.7 s after another card comes on screen.
+  On comms the line about any send of the card shows under the speak row. The speak row is last on each card, and the needs card scrolls, so a
   take is never cut on a small tile. Every launcher take still asks sg's voice for
   `style=verbatim`: the key bar types the words as keys.
   The speak key is Mercurio's own voice key as a new node, `VoiceKey` (owl 23, the fork's level: upstream gives 24 and
