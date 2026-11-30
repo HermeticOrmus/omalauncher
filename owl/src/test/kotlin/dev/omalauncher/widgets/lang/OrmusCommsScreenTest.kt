@@ -435,8 +435,6 @@ class OrmusCommsScreenTest {
             val sendingHits = hits(shown)
             shown.fire("sent", Str("""{"n": ${shown.mark()}, "r": {"ok": false, "outcome": "not confirmed"}}"""))
             val toldHits = hits(shown)
-            val typed = speaking().also { it.change(screen, "write to Ana", "a long typed text that wraps ".repeat(8)) }
-            val typedHits = hits(typed)
             // The speak row's own key: the mic (or stop, or its busy dots) is the highest of the row.
             val own = setOf(mic, stop, "…", "no mic")
             fun micOf(h: List<LayoutModel.Hit>) = h.filter { it.label in own }.minByOrNull { it.y0 }!!
@@ -448,7 +446,7 @@ class OrmusCommsScreenTest {
             assertFalse("width $width: $stopKey $send", stopKey.meets(send))
             assertFalse("width $width: $stopKey $cancel", stopKey.meets(cancel))
             assertTrue("the live line and the take are between: $stopKey $send", send.y0 >= stopKey.y1 + 24)
-            for ((name, h) in mapOf("listening" to listeningHits, "text shown" to shownHits, "sending" to sendingHits, "the answer back" to toldHits, "a typed draft" to typedHits)) {
+            for ((name, h) in mapOf("listening" to listeningHits, "text shown" to shownHits, "sending" to sendingHits, "the answer back" to toldHits)) {
                 assertEquals("width $width, $name: a key moved", rest(idleHits), rest(h))
                 assertEquals("width $width, $name: the mic key moved", micOf(idleHits).copy(label = ""), micOf(h).copy(label = ""))
             }

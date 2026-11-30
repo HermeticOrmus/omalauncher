@@ -105,7 +105,8 @@ internal class LayoutModel(
                 val chars = max(1.0, floor(inner / (0.6 * fs) + 1e-6))
                 val natural = max(1.0, ceil(s.length / chars))
                 val need = min(num(c, "maxLines") ?: 1e9, natural)
-                val fit = if (innerH == inf) need else min(need, floor(innerH / (lineHeight * fs)))
+                // The tolerance: a box given exactly the height it measured must keep its lines (19.6 / 19.6 can floor to 0).
+                val fit = if (innerH == inf) need else min(need, floor(innerH / (lineHeight * fs) + 1e-6))
                 // A maxLines below what the text needs ends it in an ellipsis: a cut like any other.
                 if ((fit < need || need < natural) && out != null) cuts += s
                 cw = min(inner, s.length * 0.6 * fs)

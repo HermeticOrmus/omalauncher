@@ -29,12 +29,12 @@ widget "needs" {
     if value != null && value.ok {
       haptic()
       // The card is answered and its speak key goes: a take still on for it ends here (an option tapped while the mic
-      // was on). The mic cannot start while an answer is on its way, so a take here is this card's.
-      if voiceFor != "" {
+      // was on). A late answer for another card (the clock freed the keys) leaves a take on this one alone.
+      if voiceFor != "" && voiceFor == sentFor {
         speech("cancel")
+        voiceFor = ""
+        spoken = ""
       }
-      voiceFor = ""
-      spoken = ""
     }
   }
   let said = sent == null ? "" : sent.ok ? "answered" : sent.code == 409 ? "already closed" : sent.code == 403 ? "this phone may not answer" : sent.code == -1 ? "sg did not answer" : "refused: ${sent.out != null && sent.out.error != null ? sent.out.error : sent.code}"
@@ -68,6 +68,10 @@ widget "needs" {
   state spoken = ""
   state spokeAt = -100
   state sentText = false
+  // When (`time`) another card came on screen: the mic does nothing for 0.7 s after it. The first card is no change.
+  state cardSeen = ""
+  state cardAt = -100
+  state cardStarted = false
   let heard = voice ?? {}
   let listening = get(heard, "listening", false) == true
   let micBusy = get(heard, "busy", false) == true
@@ -78,8 +82,17 @@ widget "needs" {
     if value {
       if voiceFor != "" && voiceFor == cardKey {
         spoken = trim(join(lines(value).map(l => trim(l)), " "))
+        // The text moves what was under the speak key: the send key waits 0.7 s from now, however long sg took.
+        spokeAt = time
       }
     }
+  }
+  when cardKey != cardSeen {
+    if cardStarted {
+      cardAt = time
+    }
+    cardStarted = true
+    cardSeen = cardKey
   }
   when voiceFor != "" && voiceFor != cardKey {
     voiceFor = ""
@@ -144,10 +157,13 @@ widget "needs" {
           if time < spokeAt {
             spokeAt = time
           }
+          if time < cardAt {
+            cardAt = time
+          }
           if listening {
             spokeAt = time
             speech("stop")
-          } else if !pending && !micBusy && !micOff && pinned && c.id == pick && c.id == cardKey && !(sentFor == c.id && answered) && time - spokeAt >= 0.7 {
+          } else if !pending && !micBusy && !micOff && pinned && c.id == pick && c.id == cardKey && !(sentFor == c.id && answered) && time - spokeAt >= 0.7 && time - cardAt >= 0.7 {
             voiceFor = c.id
             spoken = ""
             speech("start")
@@ -288,27 +304,38 @@ widget "needs" {
     if card == null {
       Text { text: listed ? "nobody waits on you" : ""; fontSize: 15; color: accent; maxLines: 1 }
     } else {
-      // Swipe sideways for the next card or the one before. The card follows the finger a little and springs back;
-      // a pull past 70 dp, or a flick, turns it.
-      Box {
-        drag: horizontal
-        onDrag: dragX = dragX + dx
-        onDragEnd: {
-          let n = len(cards)
-          if n > 1 && (dragX < -70 || vx < -600) && at < n - 1 {
-            pick = ids[at + 1]
-            haptic()
-          } else if n > 1 && (dragX > 70 || vx > 600) && at > 0 {
-            pick = ids[at - 1]
-            haptic()
+      // The card scrolls inside the room under the headline, as the decisions card does: a tile is a fixed size that
+      // clips, and a card with a take is often taller than a 6x4 tile, so the take is never cut with its send key
+      // squeezed under it. It takes a vertical drag only while its content overflows. Keyed by the card, so a new card
+      // opens at its question, never where the last was scrolled.
+      for k in [card.id] key k {
+        Column {
+          weight: 1
+          scroll: true
+          gap: 0
+          // Swipe sideways for the next card or the one before. The card follows the finger a little and springs back;
+          // a pull past 70 dp, or a flick, turns it.
+          Box {
+            drag: horizontal
+            onDrag: dragX = dragX + dx
+            onDragEnd: {
+              let n = len(cards)
+              if n > 1 && (dragX < -70 || vx < -600) && at < n - 1 {
+                pick = ids[at + 1]
+                haptic()
+              } else if n > 1 && (dragX > 70 || vx > 600) && at > 0 {
+                pick = ids[at - 1]
+                haptic()
+              }
+              dragX = 0
+            }
+            offset: [dragX * 0.6, 0]
+            opacity: 1 - min(0.5, abs(dragX) / 400)
+            animate offset: spring()
+            animate opacity: tween(150ms, "out")
+            Card { c: card }
           }
-          dragX = 0
         }
-        offset: [dragX * 0.6, 0]
-        opacity: 1 - min(0.5, abs(dragX) / 400)
-        animate offset: spring()
-        animate opacity: tween(150ms, "out")
-        Card { c: card }
       }
     }
   }

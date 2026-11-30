@@ -53,6 +53,11 @@ widget "decisions" {
   state spoken = ""
   state spokeAt = -100
   state sayText = false
+  // When (`time`) another ask came on screen: the mic does nothing for 0.7 s after it, so a double tap on next never
+  // starts the next ask's mic. The first ask the tile shows is no change.
+  state cardSeen = ""
+  state cardAt = -100
+  state cardStarted = false
   let heard = voice ?? {}
   let listening = get(heard, "listening", false) == true
   let micBusy = get(heard, "busy", false) == true
@@ -61,8 +66,17 @@ widget "decisions" {
     if value {
       if voiceFor != "" && voiceFor == cardKey {
         spoken = trim(join(lines(value).map(l => trim(l)), " "))
+        // The text moves what was under the speak key: the send key waits 0.7 s from now, however long sg took.
+        spokeAt = time
       }
     }
+  }
+  when cardKey != cardSeen {
+    if cardStarted {
+      cardAt = time
+    }
+    cardStarted = true
+    cardSeen = cardKey
   }
   when voiceFor != "" && voiceFor != cardKey {
     voiceFor = ""
@@ -93,12 +107,13 @@ widget "decisions" {
       } else if r != null && r.ok {
         haptic()
         said = "sent"
-        // The ask leaves with its speak key: a take still on for it ends here (a choice tapped while the mic was on).
-        if voiceFor != "" {
+        // The ask leaves with its speak key: a take still on for it ends here (a choice tapped while the mic was on). A
+        // late answer for another ask leaves a take on this one alone.
+        if voiceFor != "" && voiceFor == sentFor {
           speech("cancel")
+          voiceFor = ""
+          spoken = ""
         }
-        voiceFor = ""
-        spoken = ""
         closed = take(flatten([[sentFor], closed]), 40)
       } else {
         // No answer (ssh dropped, or sg printed nothing) is never "nothing was sent": the choice may have gone. The ask
@@ -275,6 +290,7 @@ widget "decisions" {
               // The frame clock restarted since the show tap: nothing is sent, and he is told why the keys went.
               armed = ""
               said = "tap show again"
+              sayText = false
               saidFor = k
             } else if busy == "" && k == pick && k == armed && c.sig != null && c.sig != "" && time - armedAt >= 0.7 {
               busy = k
@@ -352,10 +368,13 @@ widget "decisions" {
           if time < spokeAt {
             spokeAt = time
           }
+          if time < cardAt {
+            cardAt = time
+          }
           if listening {
             spokeAt = time
             speech("stop")
-          } else if busy == "" && !micBusy && !micOff && mic1 == pick && mic1 == cardKey && c.sig != null && c.sig != "" && time - spokeAt >= 0.7 {
+          } else if busy == "" && !micBusy && !micOff && mic1 == pick && mic1 == cardKey && c.sig != null && c.sig != "" && time - spokeAt >= 0.7 && time - cardAt >= 0.7 {
             voiceFor = mic1
             spoken = ""
             speech("start")

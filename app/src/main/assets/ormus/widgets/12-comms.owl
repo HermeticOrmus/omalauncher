@@ -52,6 +52,11 @@ widget "comms" {
   state voiceFor = ""
   state spoken = ""
   state spokeAt = -100
+  // When (`time`) another card came on screen: the mic does nothing for 0.7 s after it, so a double tap on an arrow
+  // never starts the next card's mic. The first card is no change.
+  state cardSeen = ""
+  state cardAt = -100
+  state cardStarted = false
   let heard = voice ?? {}
   let listening = get(heard, "listening", false) == true
   let micBusy = get(heard, "busy", false) == true
@@ -60,8 +65,17 @@ widget "comms" {
     if value {
       if voiceFor != "" && voiceFor == cardId {
         spoken = trim(join(lines(value).map(l => trim(l)), " "))
+        // The text moves what was under the speak row: the send key waits 0.7 s from now, however long sg took.
+        spokeAt = time
       }
     }
+  }
+  when cardId != cardSeen {
+    if cardStarted {
+      cardAt = time
+    }
+    cardStarted = true
+    cardSeen = cardId
   }
   when voiceFor != "" && voiceFor != cardId {
     voiceFor = ""
@@ -314,18 +328,16 @@ widget "comms" {
     }
   }
 
-  // A text he types, sent as he typed it (Ormus, 2026-11-15: "type and send without going into whatsapp"): sg's reply
-  // tool takes it as `text`, for a chat the feed offers, and the same text once a minute (the send key pressed twice).
-  // The field keeps it until sg says it went.
-  component Write(c) {
+  // The speak row, last on the card, so the text that comes moves no key of the card: the speak key first, then a line
+  // of fixed height for the live text or the reason it could not listen, then the whole take with its send and cancel
+  // keys under it, then the line about a spoken send that did not go. The take is drawn whole, no line limit: he reads
+  // every word that goes. What is under the card (the other chats) still moves as the text comes, so the send key
+  // waits 0.7 s from the moment the text shows (`spokeAt`), however long sg took.
+  component Speak(c) {
     Column {
       let cid = "${c.k}|${c.text ?? ""}"
       let mine = voiceFor == cid
       let shown = mine && spoken != ""
-      // The speak key first, then a line of fixed height for the live text or the reason it could not listen, then the
-      // whole take with its send and cancel keys under it, then the field. The mic key keeps its place whatever it reads
-      // and whatever he types; the send key comes only under the take, below that line, so a double tap on stop never
-      // lands on it. The take is drawn whole, no line limit: he reads every word that goes.
       VoiceKey {
         opacity: busy != "" || micBusy || micOff ? 0.45 : 1
         onTap: {
@@ -333,10 +345,13 @@ widget "comms" {
           if time < spokeAt {
             spokeAt = time
           }
+          if time < cardAt {
+            cardAt = time
+          }
           if listening {
             spokeAt = time
             speech("stop")
-          } else if busy == "" && !micBusy && !micOff && me == pick && me == cardId && time - spokeAt >= 0.7 {
+          } else if busy == "" && !micBusy && !micOff && me == pick && me == cardId && time - spokeAt >= 0.7 && time - cardAt >= 0.7 {
             voiceFor = me
             spoken = ""
             speech("start")
@@ -407,6 +422,18 @@ widget "comms" {
           }
         }
       }
+      if said != "" && sentN == 21 && saidFor == cid && busy == "" && said != "sent" {
+        Text { text: said; fontSize: 13; color: red; maxLines: 2 }
+      }
+    }
+  }
+
+  // A text he types, sent as he typed it (Ormus, 2026-11-15: "type and send without going into whatsapp"): sg's reply
+  // tool takes it as `text`, for a chat the feed offers, and the same text once a minute (the send key pressed twice).
+  // The field keeps it until sg says it went.
+  component Write(c) {
+    Column {
+      let cid = "${c.k}|${c.text ?? ""}"
       Input {
         placeholder: busy == cid && busyN == 20 ? "sending…" : "write to ${c.name}…"
         text: draftFor == c.k ? draft : ""
@@ -587,8 +614,12 @@ widget "comms" {
       if !compact && pinned && c.replied == null && !sentNow && len(replies) > 0 {
         OpenChat { c: c; word: "open in WhatsApp"; fill: width }
       }
-      if answered && !folded && !sentNow {
+      if answered && !folded && !sentNow && sentN != 21 {
         Text { text: said; fontSize: 13; color: saidQuiet ? muted : red; maxLines: 2 }
+      }
+      // The speak row last (see Speak): the card's keys above it never move as a take's text comes.
+      if !compact && pinned && c.replied == null && !sentNow && (c.send ?? false) {
+        Speak { c: c }
       }
     }
   }
