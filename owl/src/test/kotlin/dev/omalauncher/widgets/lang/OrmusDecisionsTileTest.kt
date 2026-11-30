@@ -1053,7 +1053,7 @@ class OrmusDecisionsTileTest {
         val t = tile(feed(first))
         speakTo(t, "  ship it\n\n  tonight \n")
         val lines = t.lines(program.root)
-        assertTrue("one line, joined and trimmed: $lines", "ship it tonight" in lines)
+        assertTrue("the line sg will type, joined and trimmed: $lines", "Answer to d1: ship it tonight" in lines)
         assertTrue("$lines", t.hasKey(program.root, "send") && t.hasKey(program.root, "cancel"))
         assertTrue("nothing went by the dictation itself: ${t.actions}", sends(t).isEmpty())
     }
@@ -1139,7 +1139,7 @@ class OrmusDecisionsTileTest {
                 else -> t.set("f", feed(second))
             }
             val lines = t.lines(program.root)
-            assertFalse("$leave: the words stay with the ask they were spoken on: $lines", "ship it" in lines || t.hasKey(program.root, "send"))
+            assertFalse("$leave: the words stay with the ask they were spoken on: $lines", "Answer to d1: ship it" in lines || t.hasKey(program.root, "send"))
             assertTrue("$leave: the dictation is cancelled: ${t.actions}", "speech cancel" in t.actions)
             assertEquals("", t.text("voiceFor"))
         }
@@ -1192,12 +1192,12 @@ class OrmusDecisionsTileTest {
         speakTo(t, "first take", stopAt = 9.0)
         t.clock = 20.0
         t.tap(program.root, mic)
-        assertFalse("a new take clears the old text: ${t.lines(program.root)}", "first take" in t.lines(program.root))
+        assertFalse("a new take clears the old text: ${t.lines(program.root)}", "Answer to d1: first take" in t.lines(program.root))
     }
 
     @Test fun aTextTheToolWouldRefuseIsShownWithTheReasonAndHasNoSendKey() {
         val reason = "this text cannot be sent: say it again, or answer in the terminal"
-        for (bad in listOf("a".repeat(501), "/clear", "-rf everything", "ends with a slash \\", "right to left \u202e")) {
+        for (bad in listOf("a".repeat(487), "ends with a slash \\", "right to left \u202e")) {
             val t = tile(feed(first))
             speakTo(t, bad)
             val lines = t.lines(program.root)
@@ -1208,8 +1208,19 @@ class OrmusDecisionsTileTest {
             assertTrue(sends(t).isEmpty())
         }
         val edge = tile(feed(first))
-        speakTo(edge, "a".repeat(500))
-        assertTrue("500 characters go", edge.hasKey(program.root, "send"))
+        speakTo(edge, "a".repeat(486))
+        assertTrue("500 characters in all go", edge.hasKey(program.root, "send"))
+        // The check is on the whole line sg types, "Answer to d1: " and the text: 14 + 486 = 500; one more is refused.
+        // A text that starts with a command character is fine behind the prefix, and the JSON still carries the bare text.
+        val slash = tile(feed(first))
+        speakTo(slash, "/clear it")
+        assertTrue("${slash.lines(program.root)}", "Answer to d1: /clear it" in slash.lines(program.root) && slash.hasKey(program.root, "send"))
+        slash.clock = 6.0
+        assertTrue(slash.tap(program.root, "send").single().contains(""""text":"/clear it"}'"""))
+        // The voice service can start a text with a space: it is trimmed before it shows.
+        val spaced = tile(feed(first))
+        speakTo(spaced, " \n hello there")
+        assertTrue("${spaced.lines(program.root)}", "Answer to d1: hello there" in spaced.lines(program.root))
         val empty = tile(feed(first))
         speakTo(empty, " \n ")
         assertFalse("nothing heard, nothing to send: ${empty.lines(program.root)}", empty.hasKey(program.root, "send"))
