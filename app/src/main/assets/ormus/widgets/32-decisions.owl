@@ -271,6 +271,7 @@ widget "decisions" {
           fill: width
           height: 48
           padding: [10, 2]
+          align: start
           radius: 8 * corners
           background: alpha(foreground, k == cardKey ? 0.14 : 0.04)
           onTap: {
