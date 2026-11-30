@@ -8,12 +8,14 @@ Dates are when the build was uploaded to Play.
 
 What this fork adds to the release below it; none of it is in the Play build.
 
-- A tall decisions tile (480 dp or more, for a tile placed large and first on home) shows, above the card, when the last
-  digest went (or that its upload failed, in red) and the first three open asks with their rank. A tap on one of them
+- A tall decisions tile (700 dp or more: a whole page on Saturn) shows, above the card, when the last digest went (or
+  that its upload failed, in red) and the first three open asks with their rank, one line each. A tap on one of them
   puts it on the card, not armed: its keys still wait for the show tap. Every box keeps its height whatever the list and
   the digest line hold, so the keys never move under the thumb. The asks come in the feed's order, the lowest rank first.
   A new copy of the tile asks for 6x9 on page 1; a phone that has the tile keeps its own place and size. The tile posts
-  no notification (Mercurio owns alerts).
+  the notices sg's push-decisions sends it (a new digest, a failed digest upload, a decision that got rank 1), with the
+  decision's id and the count of open decisions only: the one Ormus widget that notifies (Ormus, 2026-11-30, "The
+  launcher tile"); Mercurio keeps every other alert.
 - A long press on a home tile selects it after a visit to another space too: the gesture kept the pager of the first
   space and looked the press up on another page, so a tile showed no edit bar and could not be removed until the
   launcher started again. A space change now ends edit mode, as a change of screens does. `scripts/ormus/press-after-space.sh`
