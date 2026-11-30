@@ -62,6 +62,9 @@ widget "comms-ormus" {
   let listening = get(heard, "listening", false) == true
   let micBusy = get(heard, "busy", false) == true
   let micOff = get(heard, "available", true) == false
+  // Anything that can change the card while a take is shown (a feed read, a send's answer, a clock tick) makes the take's
+  // send key wait 0.7 s from then, as after the text: the card can grow or shrink above the speak row under the same
+  // card, and the send key moves with it.
   on voice.final {
     if value {
       if voiceFor != "" && voiceFor == cardId {
@@ -93,8 +96,7 @@ widget "comms-ormus" {
       // spoken text (Speak), 20 a typed text (Write), 10 and up a reaction (React), 1 to 9 a quick reply (Reply).
       let who = busy != "" ? busy : sentFor
       let kind = busy != "" ? busyN : sentN
-      // A line about this send comes on the card: a take shown there waits 0.7 s before its send key works again.
-      if voiceFor != "" && voiceFor == who && spoken != "" {
+      if voiceFor != "" && spoken != "" {
         spokeAt = time
       }
       if reply != null && reply.ok && kind == 20 && draftFor != "" && startsWith(who, draftFor + "|") {
@@ -125,10 +127,10 @@ widget "comms-ormus" {
   // A reply whose answer never comes (the shell died, the run timed out without a word) would keep every key dead:
   // after half a minute the next tick of the clock frees the card and says to check the chat.
   on now {
+    if voiceFor != "" && spoken != "" {
+      spokeAt = time
+    }
     if busy != "" && now - busyAt >= 30 {
-      if voiceFor != "" && voiceFor == busy && spoken != "" {
-        spokeAt = time
-      }
       saidFor = busy
       busy = ""
       busyN = 0
@@ -170,6 +172,9 @@ widget "comms-ormus" {
   let card = len(cards) > 0 ? cards[at] : null
   let cardId = card == null ? "" : "${card.k}|${card.text ?? ""}"
   on f {
+    if voiceFor != "" && spoken != "" {
+      spokeAt = time
+    }
     if pick == "" && len(ids) > 0 {
       pick = ids[0]
     }

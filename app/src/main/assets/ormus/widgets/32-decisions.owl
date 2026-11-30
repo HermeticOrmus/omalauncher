@@ -4,7 +4,7 @@ widget "decisions" {
   size: 6x9
   minSize: 4x3
 
-  meta { owl: 23; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, in the feed's order (the lowest rank first). A tall tile (480 dp) also lists the first three, a tap on one shows it, and says when the last digest went or that its upload failed. Each ask shows its choices as dimmed keys that do nothing, the recommended one first; the show key arms the ask, and a tap on a choice sends it (the recommended key in gold) only once it is armed and 0.7 s have passed to sg's decide tool, which sends it to the orchestrator. The phone sends a choice's number, never text of its own; the one exception is words he speaks: a speak key at the bottom of an ask with a signature dictates with his own voice, shows the line sg will type, Answer to <id>: and the text, and only his tap on send, at least 0.7 s after the stop tap and after the text shows, sends it to the same tool, for that ask alone; a tap on cancel, or another ask on screen, drops it. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.1"; license: "MIT"; category: "productivity" }
+  meta { owl: 23; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, in the feed's order (the lowest rank first). A tall tile (480 dp) also lists the first three, a tap on one shows it, and says when the last digest went or that its upload failed. Each ask shows its choices as dimmed keys that do nothing, the recommended one first; the show key arms the ask, and a tap on a choice sends it (the recommended key in gold) only once it is armed and 0.7 s have passed to sg's decide tool, which sends it to the orchestrator. The phone sends a choice's number, never text of its own; the one exception is words he speaks: a speak key at the bottom of an ask with a signature dictates with his own voice, shows the line sg will type, Answer to <id>: and the text, and only his tap on send, at least 0.7 s after the stop tap, after the text shows and after anything changes the card, sends it to the same tool, for that ask alone; a tap on cancel, or another ask on screen, drops it. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.1"; license: "MIT"; category: "productivity" }
 
   // sg's decisions feed (ormus-feeds): the open asks of each orchestrator and the documents on the reMarkable. It is
   // read-only; an answer goes through the decide tool below, which checks it all again.
@@ -62,6 +62,14 @@ widget "decisions" {
   let listening = get(heard, "listening", false) == true
   let micBusy = get(heard, "busy", false) == true
   let micOff = get(heard, "available", true) == false
+  // Anything that can change the card while a take is shown (a feed read, a send's answer, a clock tick) makes the take's
+  // send key wait 0.7 s from then, as after the text: the card can grow or shrink above the speak row under the same
+  // card, and the send key moves with it.
+  on f {
+    if voiceFor != "" && spoken != "" {
+      spokeAt = time
+    }
+  }
   on voice.final {
     if value {
       if voiceFor != "" && voiceFor == cardKey {
@@ -88,6 +96,9 @@ widget "decisions" {
   // it as code. What comes back is read whole, then wrapped as {"n": a number of its own, "r": the tool's answer or
   // null, "x": ssh's exit code}: two equal answers in a row still count as two, and a dropped ssh is still JSON.
   on reply {
+    if voiceFor != "" && spoken != "" {
+      spokeAt = time
+    }
     let got = parseJson(value ?? "")
     // Another send's answer, late: the last send's own answer is still to come, so this one changes nothing.
     let late = sentMark > 0 && got != null && got.n != null && got.n != sentMark
@@ -132,6 +143,9 @@ widget "decisions" {
   // so a tick can come an instant after the tap; `now` is also re-read between ticks (refresh(), a haptic), and such a read
   // is not a tick, so only a multiple of 60 counts. 90 s is above ssh's own timeouts.
   on now {
+    if voiceFor != "" && spoken != "" {
+      spokeAt = time
+    }
     if busy != "" && now % 60 == 0 && now - busyAt >= 90 {
       saidFor = busy
       busy = ""
