@@ -869,7 +869,9 @@ class OrmusDecisionsTileTest {
     }
 
     // The large tile, first on home (Ormus, 2026-11-30): the top three, the count and the last digest above the card.
-    private val tallTile = 560
+    // A 5x9 tile on Saturn (1080x2400 at 420 dpi, rows of about 85 dp) is about 757 dp tall; a 5x8 about 672 and a 5x6
+    // about 502 keep the small layout, where the card has the room.
+    private val tallTile = 760
 
     private fun many(
         n: Int,
@@ -884,7 +886,7 @@ class OrmusDecisionsTileTest {
         assertTrue("$tall", "5 wait on you" in tall && "rank 1" in tall)
         assertEquals("the card and the list: $tall", 2, tall.count { it == "Question 0" })
         assertTrue("$tall", "Question 1" in tall && "Question 2" in tall && "Question 3" !in tall)
-        for (height in listOf(null, 230)) {
+        for (height in listOf(null, 230, 600, 680)) {
             val small = tile(f, pick = null, height = height).lines(program.root)
             assertTrue("$height: $small", "Question 0" in small && "Question 1" !in small)
         }
@@ -930,14 +932,61 @@ class OrmusDecisionsTileTest {
     }
 
     @Test fun inATallTileNoTextOfTheCardIsCutAndNoKeyIsSqueezed() {
-        for ((width, height) in listOf(324 to 460.0, 376 to 560.0)) {
+        val digests = listOf(events(60 to true), events(90_000 to true, 30 to false), events(30 to false))
+        for ((width, height) in listOf(324 to 676.0, 376 to 733.0)) {
             for (scale in listOf(1.0, 1.3)) {
-                val t = tile(feed(*many(4), digests = events(60 to true)), pick = "TMS|m0|000000000001|0", width = width, height = tallTile)
-                val model = LayoutModel(t, program, scale)
-                assertEquals("width $width, scale $scale", model.hits(width), model.hits(width, height))
-                assertTrue("width $width, scale $scale: ${model.cuts}", model.cuts.isEmpty())
+                for (d in digests) {
+                    val t = tile(feed(*many(4), digests = d), pick = "TMS|m0|000000000001|0", width = width, height = tallTile)
+                    val model = LayoutModel(t, program, scale)
+                    assertEquals("width $width, scale $scale", model.hits(width), model.hits(width, height))
+                    assertTrue("width $width, scale $scale, $d: ${model.cuts}", model.cuts.isEmpty())
+                }
             }
         }
+    }
+
+    @Test fun inTheSmallestTallTileATypicalAsksShowKeyIsInViewWithoutAScroll() {
+        // A question of two lines and three choices with short replies: what most asks are.
+        val typical = ask("m0", "Which of the three hosts should run the nightly replay of the ledger?", "000000000001", rank = 1, labels = listOf("sg", "Sun", "Mars"))
+        // At font scale 1.0 (Saturn's, measured 2026-11-30) in the smallest tall tile on both widths, and at 1.3 in Saturn's
+        // own 5x9 (376 x 733 dp of content). A 360 dp phone at 1.3 scrolls the card to its show key: the card scrolls, the
+        // keys stay whole and in place.
+        for ((width, height, scale) in listOf(Triple(324, 676.0, 1.0), Triple(376, 676.0, 1.0), Triple(376, 733.0, 1.3))) {
+            run {
+                val t = tile(feed(typical, *many(3).drop(1).toTypedArray(), digests = events(90_000 to true, 30 to false), remarkable = """[{"src": "TMS", "doc": "Replay plan", "sent": null, "review": 2}]"""), pick = null, width = width, height = 700)
+                val model = LayoutModel(t, program, scale)
+                val hits = model.hits(width, height)
+                assertTrue("width $width, scale $scale: ${hits.map { it.label }}", hits.any { it.label.startsWith("show") })
+                assertTrue("width $width, scale $scale: out of view: ${model.hidden}", model.hidden.none { it.startsWith("show") })
+            }
+        }
+    }
+
+    @Test fun anEventOfTheLastMinuteIsJustNow() {
+        fun line(digests: String) = tile(feed(first, digests = digests), height = tallTile).lines(program.root).single { "digest" in it || "upload" in it }
+        assertTrue(line(events(30 to true)), Regex("last digest \\d\\d:\\d\\d · just now").matches(line(events(30 to true))))
+        assertEquals("digest upload failed just now", line(events(30 to false)))
+        assertFalse(line(events(-120 to true)), "ago" in line(events(-120 to true)) && "in " in line(events(-120 to true)))
+    }
+
+    @Test fun aSendOfAnotherDayNamesTheDay() {
+        val t = tile(feed(first, digests = events(90_000 to true, 300 to false)), height = tallTile)
+        val l = t.lines(program.root).single { "upload" in it }
+        assertTrue(l, Regex("digest upload failed 5m ago · last sent [A-Z][a-z]{2} \\d\\d:\\d\\d").matches(l))
+    }
+
+    @Test fun aNoticeFromSgIsOneNotificationAndNothingElseIs() {
+        val t = tile(feed(first))
+        t.drawEverything(program.root)
+        assertTrue("${t.actions}", t.actions.isEmpty())
+        t.fire("alert", Json.parse("""{"n": 4, "kind": "rank1", "title": "TMS: decision d1 is rank 1", "text": "2 open decisions"}"""))
+        assertEquals(1, t.actions.size)
+        assertTrue("${t.actions}", t.actions.single().startsWith("notify ") && "TMS: decision d1 is rank 1" in t.actions.single() && "2 open decisions" in t.actions.single())
+        t.actions.clear()
+        for (odd in listOf("""{"n": 5}""", """{"n": 6, "title": null}""", """{"n": 7, "title": 7}""", "7", "[]", "\"text\"")) t.fire("alert", Json.parse(odd))
+        assertTrue("${t.actions}", t.actions.isEmpty())
+        assertEquals("a notice arms nothing and picks nothing", keyFirst, t.text("armed"))
+        assertEquals(keyFirst, t.text("pick"))
     }
 
     @Test fun theDigestLineSaysWhenTheLastOneWentAndWhenAnUploadFailed() {

@@ -73,6 +73,9 @@ internal class LayoutModel(
     /** The Texts the last [hits] call laid out with fewer lines than they need, or squeezed to nothing: what a tile that cannot hold its content would cut. */
     val cuts = ArrayList<String>()
 
+    /** The elements with an onTap that the last [hits] call put below the visible room of a bounded scrolling Column: out of view until he scrolls. */
+    val hidden = ArrayList<String>()
+
     private val inf = Double.POSITIVE_INFINITY
 
     /**
@@ -133,6 +136,7 @@ internal class LayoutModel(
                     if (weights[i] > 0) heights[i] = if (room == inf) place(k, 0.0, 0.0, inner, inf, null)[1] else max(0.0, room - used) * weights[i] / sumW
                 }
                 var yy = y + p[1]
+                val firstHit = out?.size ?: 0
                 kids.forEachIndexed { i, k ->
                     val s = place(k, x + p[0], yy, inner, if (room == inf) inf else heights[i], out)
                     yy += (if (weights[i] > 0) heights[i] else s[1]) + if (i < kids.size - 1) gap else 0.0
@@ -140,7 +144,11 @@ internal class LayoutModel(
                 }
                 cw = widest
                 ch = yy - y - p[1]
-                if (scroll && innerH != inf) ch = min(ch, innerH)
+                if (scroll && innerH != inf) {
+                    val seen = y + p[1] + innerH
+                    if (out != null) for (h in out.subList(firstHit, out.size)) if (h.y1 > seen + 1e-6) hidden += h.label
+                    ch = min(ch, innerH)
+                }
             }
             "Row" -> {
                 val gap = num(c, "gap") ?: 8.0
@@ -198,6 +206,7 @@ internal class LayoutModel(
     ): List<Hit> {
         val out = ArrayList<Hit>()
         cuts.clear()
+        hidden.clear()
         val top = ArrayList<Child>().also { expand(program.root, Env.root(host), null, it) }
         host.budget.run {
             var y = 0.0

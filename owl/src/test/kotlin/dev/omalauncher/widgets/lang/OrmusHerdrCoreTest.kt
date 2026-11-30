@@ -217,7 +217,8 @@ class OrmusHerdrCoreTest {
         val owls = dir.listFiles()!!.filter { it.extension == "owl" }
         assertTrue("widgets found", owls.size > 5)
         assertEquals("widgets with `hc attach` in their code", emptyList<String>(), owls.filter { code(it).contains("hc attach") }.map { it.name })
-        assertEquals("widgets that call notify(", emptyList<String>(), owls.filter { Regex("""\bnotify\(""").containsMatchIn(code(it)) }.map { it.name })
+        // The one exception (Ormus, 2026-11-30, "The launcher tile"): the decisions tile posts sg's decision notices.
+        assertEquals("widgets that call notify(", listOf("32-decisions.owl"), owls.filter { Regex("""\bnotify\(""").containsMatchIn(code(it)) }.map { it.name })
     }
 
     // Do Not Disturb is Ormus's phone-wide switch, not an alert of the tile: the decision of record does not cover it.
