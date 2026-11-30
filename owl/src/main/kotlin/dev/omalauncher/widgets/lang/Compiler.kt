@@ -27,7 +27,7 @@ class Compiler private constructor(
          * instead of failing on what they don't know. Bump it with every
          * addition a widget could depend on: nodes, properties, builtins.
          */
-        const val LEVEL = 23
+        const val LEVEL = 24
         private const val MAX_ASSET_BYTES = 2 shl 20
 
         /** Pages as far out as a file can ask for; past Int's range, the pages either side of them would wrap. */
@@ -1312,6 +1312,13 @@ class Compiler private constructor(
         since(n.type, n.pos)
         // A tap outside or Back asks it to close; without a handler for that, nothing could.
         if (n.type == "Popup" && "onDismiss" !in handlers) fail("a Popup needs onDismiss, run when a tap outside it or Back closes it: onDismiss: open = false", n.pos)
+        // Mercurio's voice key shows this widget's dictation, so it needs the source that reads it. Its tap runs its own
+        // onTap, where speech("start") is allowed as everywhere (only from a touch); the node draws, the widget decides.
+        if (n.type == "VoiceKey") {
+            if (speechSources.isEmpty()) fail("VoiceKey shows the widget's dictation: declare source said = android.speech first, then start it in the key's onTap with speech(\"start\")", n.pos)
+            val listen = "listen through the microphone after a tap, and read what you say"
+            if (listen !in commands) commands += listen
+        }
         if (n.type == "Terminal") {
             terminal = true
             val command = props["command"]
