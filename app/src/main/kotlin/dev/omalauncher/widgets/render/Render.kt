@@ -320,6 +320,9 @@ private fun FrameClock(
             if (unread >= 3 && !inst.runsEachFrame) {
                 inst.awaitTimeRead(start)
                 unread = 0
+                // The read can come from the widget's other clock (its screen, while this tile is covered): look at
+                // covered again before this clock writes the widget's time, or a tap on the screen reads the tile's.
+                continue
             }
             // As often as the widget's fps: asks for now, at most MAX_FPS.
             val tick = (1e9 / inst.frameRate()).toLong()
