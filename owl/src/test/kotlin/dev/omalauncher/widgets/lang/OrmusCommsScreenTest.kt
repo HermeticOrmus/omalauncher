@@ -282,6 +282,15 @@ class OrmusCommsScreenTest {
         assertEquals(46.0, key.y1 - key.y0, 0.01)
     }
 
+    @Test fun aFailedTakeIsOneRedLineWithDismissThatClearsItAndCancels() {
+        val t = speaking()
+        t.tap(screen, mic)
+        t.hear("voice", error = "sg doesn't answer")
+        assertTrue("${t.lines(screen)}", "sg doesn't answer" in t.lines(screen) && t.hasKey(screen, "dismiss"))
+        assertEquals(listOf("speech cancel"), t.tap(screen, "dismiss"))
+        assertEquals("", t.text("voiceFor"))
+    }
+
     @Test fun theMicKeyStartsAndStopsAndTheSpokenWordsFillTheCardsDraftSentByNothing() {
         val t = speaking()
         assertEquals(listOf("speech start"), t.tap(screen, mic))

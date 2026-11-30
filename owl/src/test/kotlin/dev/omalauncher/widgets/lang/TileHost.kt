@@ -299,7 +299,7 @@ internal class TileHost(
         var out: Double? = null
         budget.run {
             visit(nodes, Env.root(this)) { n, env ->
-                if (out == null && n.kind == "Box" && n.props["opacity"] != null && lines(listOf(n), env).joinToString(" ") == word) out = (n.props["opacity"]!!.invoke(env) as? Num)?.v
+                if (out == null && (n.kind == "Box" || n.kind == "VoiceKey") && n.props["opacity"] != null && lines(listOf(n), env).joinToString(" ") == word) out = (n.props["opacity"]!!.invoke(env) as? Num)?.v
             }
         }
         return out

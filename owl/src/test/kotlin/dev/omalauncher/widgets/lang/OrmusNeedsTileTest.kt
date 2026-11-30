@@ -366,6 +366,15 @@ class OrmusNeedsTileTest {
         assertEquals("not on a card that came in under the thumb", 0, TileHost(program, store(older, newest), now = NOW, runWhen = true).also { it.set("pick", Str("gone")) }.voiceKeys(program.root))
     }
 
+    @Test fun aFailedTakeIsOneRedLineWithDismissThatClearsItAndCancels() {
+        val t = speakTile(newest)
+        t.tap(program.root, mic)
+        t.hear("voice", error = "sg doesn't answer")
+        assertTrue("${t.lines(program.root)}", "sg doesn't answer" in t.lines(program.root) && t.hasKey(program.root, "dismiss"))
+        assertEquals(listOf("speech cancel"), t.tap(program.root, "dismiss"))
+        assertEquals("", t.text("voiceFor"))
+    }
+
     @Test fun theMicKeyStartsAndStopsTheDictationAndTheLiveTextShowsMuted() {
         val t = speakTile(newest)
         assertEquals(listOf("speech start"), t.tap(program.root, mic))

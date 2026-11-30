@@ -1047,6 +1047,18 @@ class OrmusDecisionsTileTest {
         assertEquals("no speak row on an ask the tool would refuse", 0, tile(feed(ask("d9", "No sig?", "")), pick = "TMS|d9||0").voiceKeys(program.root))
     }
 
+    @Test fun aFailedTakeIsOneRedLineWithDismissThatClearsItAndCancels() {
+        val t = tile(feed(first))
+        t.tap(program.root, mic)
+        t.hear("voice", error = "sg doesn't answer")
+        val lines = t.lines(program.root)
+        assertTrue("$lines", "sg doesn't answer" in lines && t.hasKey(program.root, "dismiss"))
+        assertNotEquals(t.colorOfText(program.root, "TMS"), t.colorOfText(program.root, "sg doesn't answer"))
+        t.actions.clear()
+        assertEquals(listOf("speech cancel"), t.tap(program.root, "dismiss"))
+        assertEquals("", t.text("voiceFor"))
+    }
+
     @Test fun theMicKeyStartsTheDictationAndTheSameKeyStopsIt() {
         val t = tile(feed(first))
         assertEquals(listOf("speech start"), t.tap(program.root, mic))
