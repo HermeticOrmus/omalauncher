@@ -17,12 +17,12 @@ serial="${1:?usage: press-after-space.sh emulator-NNNN}"
 pkg=dev.omalauncher.ormus
 files="/data/data/$pkg/files"
 dump=/sdcard/press-after-space.xml
-tmp="$(mktemp -d)"
 
 sh_() { adb -s "$serial" shell "$@"; }
 setup() { echo "SETUP: $1"; exit 3; }
 
 [[ "$(sh_ getprop ro.kernel.qemu | tr -d '\r')" == 1 || "$(sh_ getprop ro.boot.qemu | tr -d '\r')" == 1 ]] || { echo "refused: $serial is not an emulator"; exit 2; }
+tmp="$(mktemp -d)"
 trap 'rm -rf "${tmp:?}"; sh_ rm -f "$dump" > /dev/null 2>&1 || true' EXIT
 
 # Two tile pages in now, each with a tile in the same place, and one page in raven. Each tile shows a text of its own.

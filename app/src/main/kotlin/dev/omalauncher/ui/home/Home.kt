@@ -250,8 +250,8 @@ fun HomeScreen(
         showPage = lastPage[screen] ?: homePage()
     }
     // Omalauncher Ormus: another space is another set of pages, as another screen is. Edit mode ends there, as it does on a
-    // switch of screens: its tile is on a page this space does not show, so a tap outside it could not end it. A drag the
-    // change cuts short drops nothing.
+    // switch of screens: its tile is on a page this space does not show, so a tap outside it could not end it. A drag that
+    // goes on through the change (a second finger on the bar) still lands where it is let go, as through a switch of screens.
     var shownSpace by remember { mutableIntStateOf(state.space) }
     LaunchedEffect(state.space) {
         if (state.space == shownSpace) return@LaunchedEffect
