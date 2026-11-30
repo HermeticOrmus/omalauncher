@@ -1,6 +1,8 @@
 package dev.omalauncher.voice
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -60,5 +62,37 @@ class VoiceKeyModelTest {
         assertEquals(3f, VoiceKeyBars.height(28f, 0f), 0f)
         assertEquals(14f, VoiceKeyBars.height(28f, 0.5f), 0f)
         assertEquals(0.42f, VoiceKeyBars.BAR_FRACTION, 0f)
+    }
+
+    /** Mercurio's recorder reads frames of a fifth of the sample rate: one level, one bar, each 200 ms. */
+    @Test fun oneLevelComesForEach200MsOfAudioAsInMercurio() {
+        assertEquals(200, VoiceKeyBars.LEVEL_MS)
+        val window = VoiceLevelWindow(OrmusVoiceConfig.SAMPLE_RATE * VoiceKeyBars.LEVEL_MS / 1000)
+        val loud = IntArray(1600) { if (it % 2 == 0) 8000 else -8000 }
+        val soft = IntArray(1600) { if (it % 2 == 0) 1000 else -1000 }
+        assertNull("100 ms is half a bar", window.add(pcm(*loud), 3200))
+        val level = window.add(pcm(*soft), 3200)
+        assertEquals("the level of the whole 200 ms, not of its last chunk", VoiceLevel.of(pcm(*loud) + pcm(*soft), 6400), level!!, 0.0001f)
+        assertNull("the next bar starts empty", window.add(pcm(*soft), 3200))
+        assertEquals(VoiceLevel.of(pcm(*soft), 3200), window.add(pcm(*soft), 3200)!!, 0.0001f)
+        assertNull("nothing read adds nothing", window.add(ByteArray(0), 0))
+    }
+
+    /** The take of a widget ends when the last voice key of that widget leaves the screen, not before. */
+    @Test fun aTakeEndsOnlyWhenTheLastKeyOfItsWidgetLeaves() {
+        val keys = VoiceKeyHolders()
+        val a = Any()
+        val b = Any()
+        keys.shown(a)
+        keys.shown(a)
+        keys.shown(b)
+        assertFalse("another key of the widget is still on screen", keys.gone(a))
+        assertTrue(keys.gone(a))
+        keys.shown(b)
+        assertFalse("each widget has its own count", keys.gone(b))
+        assertTrue(keys.gone(b))
+        keys.shown(b)
+        assertTrue("shown again after its last key left: counted from one", keys.gone(b))
+        assertTrue("a key never counted ends the take: a miss cancels, never keeps a mic on", keys.gone(Any()))
     }
 }
