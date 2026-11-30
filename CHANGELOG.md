@@ -12,7 +12,8 @@ What this fork adds to the release below it; none of it is in the Play build.
   can speak into it"): one tap on "speak" starts the launcher's own dictation, one tap stops it, and the whole text shows
   (lines joined with one space) with a send key and a cancel key. Nothing goes by dictation: only his tap on send, 0.7 s
   or more after the stop tap, sends it, for the card it was spoken on; another card on screen drops the words and cancels
-  the dictation. Decisions send {src, id, sig, text} to sg's decide tool (ormus-feeds PR #44), needs-you posts
+  the dictation. Decisions send {src, id, sig, text} to sg's decide tool (ormus-feeds PR #44), which types "Answer to <id>: <text>":
+  the card shows that whole line and checks it (500 characters in all), needs-you posts
   {text, via: "launcher"} to the card's answer URL (the one exception to Mercurio answering agents), comms puts the words
   in the chat's draft and a send key under the field sends it as the field does. The launcher's dictation no longer
   asks sg's voice for `style=verbatim`: like Mercurio's voice key it sends no style and the server picks its own.
