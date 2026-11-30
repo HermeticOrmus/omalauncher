@@ -172,6 +172,12 @@ interface Services {
     /** The loudness readings of [owner]'s take, for the voice key's bars; read by the key's node alone. */
     fun voiceLevels(owner: Any): List<Float> = emptyList()
 
+    /** A voice key of [owner]'s widget came on screen. */
+    fun voiceKeyShown(owner: Any) {}
+
+    /** A voice key of [owner]'s widget left the screen; with none left, its take ends. */
+    fun voiceKeyGone(owner: Any) {}
+
     /** The whole text of [owner]'s dictation that just ended, or null: what its `on said.final` may type. */
     fun heard(owner: Any): String? = null
 
@@ -1292,6 +1298,12 @@ class WidgetInstance(
 
     /** The loudness of this widget's take so far, for the key's bars: read inside the node, so only the node redraws. */
     fun voiceLevels(): List<Float> = services.voiceLevels(this)
+
+    /** This widget's voice key came on screen. */
+    fun voiceKeyShown() = services.voiceKeyShown(this)
+
+    /** This widget's voice key left the screen: with no other one left, its take ends. */
+    fun voiceKeyGone() = services.voiceKeyGone(this)
 
     fun terminal(
         node: Any,

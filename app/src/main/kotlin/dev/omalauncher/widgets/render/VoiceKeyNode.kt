@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,7 +28,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import dev.omalauncher.R
 import dev.omalauncher.ui.LauncherStyle
 import dev.omalauncher.ui.Palette
 import dev.omalauncher.voice.VoiceKeyBars
@@ -43,6 +50,10 @@ import dev.omalauncher.widgets.runtime.WidgetInstance
  *
  * The state is read here, and the level of the voice inside the draw of the bars, so a new reading redraws the bars and
  * nothing else of the widget; the sweep is this node's own animation. Nothing here reads `time`.
+ *
+ * When the last voice key of the widget leaves the screen (Back closes it, an answer takes the card away), the widget's
+ * take ends: a microphone with no key to stop it must not stay on. A screen reader reads what the key does now, as
+ * Mercurio's key says it.
  */
 @Composable
 internal fun VoiceKeyNode(
@@ -50,13 +61,29 @@ internal fun VoiceKeyNode(
     mod: Modifier,
 ) {
     val state = inst.voiceKeyState()
+    DisposableEffect(inst) {
+        inst.voiceKeyShown()
+        onDispose { inst.voiceKeyGone() }
+    }
+    val description =
+        stringResource(
+            when (state) {
+                VoiceKeyState.IDLE -> R.string.ormus_voice_key_idle
+                VoiceKeyState.LISTENING -> R.string.ormus_voice_key_listening
+                VoiceKeyState.THINKING -> R.string.ormus_voice_key_thinking
+            },
+        )
     val shape = RoundedCornerShape((8f * LauncherStyle.cornerScale).dp)
     val gold = Palette.accent
     Box(
         mod
             .size(width = 48.dp, height = 46.dp)
             .background(if (state == VoiceKeyState.IDLE) Palette.foreground.copy(alpha = 0.09f) else Palette.background, shape)
-            .border(1.dp, if (state == VoiceKeyState.LISTENING) gold else Palette.border, shape),
+            .border(1.dp, if (state == VoiceKeyState.LISTENING) gold else Palette.border, shape)
+            .semantics {
+                contentDescription = description
+                role = Role.Button
+            },
         contentAlignment = Alignment.Center,
     ) {
         when (state) {

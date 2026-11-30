@@ -27,15 +27,23 @@ object VoiceLevel {
     ): Float {
         val count = bytes / 2
         if (count <= 0) return 0f
+        return scale(squares(pcm, bytes), count)
+    }
+
+    /** The sum of the squares of the samples in [bytes] bytes of 16-bit little-endian PCM. */
+    internal fun squares(
+        pcm: ByteArray,
+        bytes: Int,
+    ): Double {
         var sum = 0.0
-        for (i in 0 until count) {
+        for (i in 0 until bytes / 2) {
             val s = ((pcm[2 * i + 1].toInt() shl 8) or (pcm[2 * i].toInt() and 0xff)).toShort()
             sum += s.toDouble() * s
         }
-        return scale(sum, count)
+        return sum
     }
 
-    private fun scale(
+    internal fun scale(
         sumOfSquares: Double,
         count: Int,
     ): Float {
@@ -61,8 +69,61 @@ enum class VoiceKeyState(
     }
 }
 
+/**
+ * One level for each [samples] samples of the take, from every chunk the recorder reads: Mercurio's recorder reads
+ * frames of 200 ms and gives one level each, where this one reads chunks of 100 ms. Recording thread only.
+ */
+class VoiceLevelWindow(
+    private val samples: Int,
+) {
+    private var sum = 0.0
+    private var count = 0
+
+    /** Adds a chunk of 16-bit PCM; gives the level of the window once it holds [samples] samples, else null. */
+    fun add(
+        pcm: ByteArray,
+        bytes: Int,
+    ): Float? {
+        if (bytes / 2 <= 0) return null
+        sum += VoiceLevel.squares(pcm, bytes)
+        count += bytes / 2
+        if (count < samples) return null
+        val level = VoiceLevel.scale(sum, count)
+        sum = 0.0
+        count = 0
+        return level
+    }
+}
+
+/**
+ * The voice keys of each widget on screen. A widget's take ends when its last key leaves (Back closes the screen, an
+ * answer takes the card away): a microphone with no key to stop it must not stay on. A key that was never counted
+ * ends the take too: a miss turns the mic off, never keeps it on. Main thread only.
+ */
+class VoiceKeyHolders {
+    private val counts = java.util.IdentityHashMap<Any, Int>()
+
+    fun shown(owner: Any) {
+        counts[owner] = (counts[owner] ?: 0) + 1
+    }
+
+    /** One key of [owner] left the screen; true when none is left. */
+    fun gone(owner: Any): Boolean {
+        val left = (counts[owner] ?: 0) - 1
+        if (left > 0) {
+            counts[owner] = left
+            return false
+        }
+        counts.remove(owner)
+        return true
+    }
+}
+
 object VoiceKeyBars {
     const val BAR_COUNT = 9
+
+    /** One bar for each 200 ms of the take, as Mercurio's recorder reads its frames (a fifth of the sample rate). */
+    const val LEVEL_MS = 200
     const val SWEEP_MS = 1_100
     const val BAR_FRACTION = 0.42f
     const val MIN_BAR_PX = 3f

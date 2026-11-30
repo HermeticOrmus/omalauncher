@@ -12,6 +12,7 @@ import dev.omalauncher.R
 import dev.omalauncher.ui.voice.Speech
 import dev.omalauncher.voice.AudioRecorder
 import dev.omalauncher.voice.OrmusVoice
+import dev.omalauncher.voice.VoiceKeyHolders
 import dev.omalauncher.voice.VoiceKeyState
 import dev.omalauncher.voice.VoiceFlowClient
 import dev.omalauncher.widgets.lang.Null
@@ -109,6 +110,22 @@ class Dictation(
     fun keyState(owner: Any): VoiceKeyState {
         val mine = this.owner === owner
         return VoiceKeyState.of(mine && speech.listening, mine && speech.busy)
+    }
+
+    /** The voice keys on screen, per widget. */
+    private val keys = VoiceKeyHolders()
+
+    /** A voice key of [owner] came on screen. */
+    fun keyShown(owner: Any) = keys.shown(owner)
+
+    /**
+     * A voice key of [owner] left the screen. With none left, [owner]'s take ends, or the answer still coming is dropped,
+     * and its note goes: a microphone with no key to stop it must not stay on.
+     */
+    fun keyGone(owner: Any) {
+        if (!keys.gone(owner) || this.owner !== owner) return
+        speech.cancel()
+        speech.error = null
     }
 
     /** The loudness readings of [owner]'s take for the key's bars. Read by the key's node only, never by the widget's state. */

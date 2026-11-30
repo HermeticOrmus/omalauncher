@@ -12,7 +12,7 @@ import androidx.compose.runtime.setValue
 interface TakeListener {
     fun onChunk(chunkMs: Int)
 
-    /** How loud the chunk just recorded was, 0 to 1 ([VoiceLevel]); for the voice key's bars. */
+    /** How loud the last 200 ms of the take were, 0 to 1 ([VoiceLevelWindow]); for the voice key's bars. */
     fun onLevel(level: Float) {}
 
     /** The microphone stopped giving audio: another app took it, say. */
@@ -72,6 +72,7 @@ class AudioRecorder(
         thread =
             Thread({
                 val chunk = ByteArray(chunkBytes)
+                val window = VoiceLevelWindow(rate * VoiceKeyBars.LEVEL_MS / 1000)
                 while (running) {
                     val n = rec.read(chunk, 0, chunk.size)
                     if (n <= 0) {
@@ -80,10 +81,10 @@ class AudioRecorder(
                     }
                     pcm.append(chunk, 0, n)
                     val ms = n * 1000 / (rate * OrmusVoiceConfig.BYTES_PER_SAMPLE)
-                    val level = VoiceLevel.of(chunk, n)
+                    val level = window.add(chunk, n)
                     post {
                         listener.onChunk(ms)
-                        listener.onLevel(level)
+                        if (level != null) listener.onLevel(level)
                     }
                 }
                 chunk.fill(0)
