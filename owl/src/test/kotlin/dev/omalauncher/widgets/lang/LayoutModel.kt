@@ -183,11 +183,17 @@ internal class LayoutModel(
                 cw = 48.0
                 ch = 46.0
             }
-            // A field: its `lines` of text and the padding the renderer gives a field (a model, like the rest).
+            // A field and the padding the renderer gives a field (a model, like the rest). It grows from one line to its
+            // `lines` as its text wraps, as the renderer's does (Inputs.kt: maxLines = lines, no minLines): the keys
+            // under a field move as he types.
             "Input" -> {
                 val fs = (num(c, "fontSize") ?: 15.0) * fontScale
+                val most = num(c, "lines") ?: 1.0
+                val s = (c.el.props["text"]?.invoke(c.env) as? Str)?.v ?: ""
+                val chars = max(1.0, floor(inner / (0.6 * fs) + 1e-6))
+                val natural = s.split('\n').sumOf { max(1.0, ceil(it.length / chars)) }
                 cw = inner
-                ch = (num(c, "lines") ?: 1.0) * lineHeight * fs + 24
+                ch = min(most, natural) * lineHeight * fs + 24
             }
             else -> {
                 var wide = 0.0
