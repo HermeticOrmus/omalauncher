@@ -17,9 +17,6 @@ object OrmusVoiceConfig {
     /** `voice-flow-api` on sg, over HTTPS by `tailscale serve`: tailnet only. The only server address of the voice. */
     const val BASE_URL = "https://sg.tailb43a3a.ts.net/voice"
 
-    /** Sent on every request. The API's default is `prompt`, which rewrites the text with a model. */
-    const val STYLE = "verbatim"
-
     const val SAMPLE_RATE = 16_000
     const val BYTES_PER_SAMPLE = 2
     const val CHUNK_MS = 100
@@ -40,7 +37,11 @@ object OrmusVoiceConfig {
     const val READ_TIMEOUT_MS = 60_000
     const val MAX_RESPONSE_BYTES = 1 shl 20
 
-    fun dictateUrl(base: String = BASE_URL) = "$base/v1/dictate?style=$STYLE"
+    /**
+     * No style query: the server picks its own, as it does for Mercurio's voice key (Ormus, 2026-11-30: the cards
+     * transcribe the way Mercurio does).
+     */
+    fun dictateUrl(base: String = BASE_URL) = "$base/v1/dictate"
 }
 
 /** The audio of one take, in memory only, never in a file. [wipe] overwrites it with zeros. */
