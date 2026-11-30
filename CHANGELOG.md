@@ -8,6 +8,16 @@ Dates are when the build was uploaded to Play.
 
 What this fork adds to the release below it; none of it is in the Play build.
 
+- A tall decisions tile (480 dp or more, for a tile placed large and first on home) shows, above the card, when the last
+  digest went (or that its upload failed, in red) and the first three open asks with their rank. A tap on one of them
+  puts it on the card, not armed: its keys still wait for the show tap. Every box keeps its height whatever the list and
+  the digest line hold, so the keys never move under the thumb. The asks come in the feed's order, the lowest rank first.
+  A new copy of the tile asks for 6x9 on page 1; a phone that has the tile keeps its own place and size. The tile posts
+  no notification (Mercurio owns alerts).
+- A long press on a home tile selects it after a visit to another space too: the gesture kept the pager of the first
+  space and looked the press up on another page, so a tile showed no edit bar and could not be removed until the
+  launcher started again. A space change now ends edit mode, as a change of screens does. `scripts/ormus/press-after-space.sh`
+  checks both on an emulator.
 - The decisions tile shows, under each choice, the exact text sg will type into the orchestrator's terminal for it (the
   feed's `reply`, read only), before and after the show tap, so he reads what is sent in his name before he taps. The reply is
   drawn whole, never cut. A choice with no usable reply (missing, not text, empty, over 500 characters, or holding a
