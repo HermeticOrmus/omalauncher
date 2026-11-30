@@ -549,6 +549,27 @@ class OrmusCommsScreenTest {
         assertEquals(1, t.tap(screen, "send").count { it.startsWith("run") })
     }
 
+    /**
+     * A feed read can make the card taller or shorter above the speak row under the same card id (predicted replies and the
+     * earlier messages come one build later, and go when they are stale): the take's send key waits 0.7 s after it (the
+     * review of 3108ea7f measured a tap 0.2 s after such a read sending the take).
+     */
+    @Test fun aFeedReadThatMovesTheCardMakesTheTakesSendKeyWait() {
+        val bare = chat(""", "send": true, "react": ["👍", "❤️", "🙏", "😂"], "sig": "3f9a1c2b"""").replace(replies, "[]")
+        for ((name, pair) in mapOf("grows" to (bare to chat()), "shrinks" to (chat() to bare))) {
+            val (from, to) = pair
+            val t = speaking(from)
+            speakTo(t, "mañana a las 3")
+            t.clock = 20.0
+            t.fire("f", feed(to))
+            assertEquals("$name: the same card", card, t.text("pick"))
+            t.clock = 20.3
+            assertTrue("$name: 0.3 s after the read: ${t.actions}", t.tap(screen, "send").none { it.startsWith("run") })
+            t.clock = 20.8
+            assertEquals(name, 1, t.tap(screen, "send").count { it.startsWith("run") })
+        }
+    }
+
     @Test fun noDrawingOfTheSpeakRowReadsTime() {
         for (name in listOf("idle", "listening", "text", "sending")) {
             val t = speaking()

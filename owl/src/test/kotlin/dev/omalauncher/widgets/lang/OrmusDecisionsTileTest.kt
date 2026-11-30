@@ -1359,6 +1359,29 @@ class OrmusDecisionsTileTest {
         assertTrue("$lines", "tap show again" in lines && lines.indexOf("tap show again") < lines.indexOf(mic))
     }
 
+    /** Whatever changes the card while a take is shown (a feed read, a choice's answer) makes the send key wait 0.7 s. */
+    @Test fun aFeedReadOrAChoicesAnswerMakesTheTakesSendKeyWait() {
+        for (what in listOf("read", "refused")) {
+            val t = tile(feed(first))
+            speakTo(t, "ship it")
+            t.clock = 20.0
+            if (what == "read") {
+                t.fire("f", feed(ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", recommended = 2, review = true)))
+            } else {
+                t.set("sentFor", Str(keyFirst))
+                t.set("sentMark", Num(5.0))
+                t.set("busy", Str(keyFirst))
+                t.set("busyAt", Num(now))
+                t.fire("reply", answer("""{"ok": false, "r": "refused", "why": "not yours"}"""))
+            }
+            t.actions.clear()
+            t.clock = 20.3
+            assertTrue("$what: 0.3 s after: ${t.actions}", t.tap(program.root, "send").none { it.startsWith("run") })
+            t.clock = 20.8
+            assertEquals(what, 1, t.tap(program.root, "send").count { it.startsWith("run") })
+        }
+    }
+
     @Test fun eachAnswerOfTheToolReadsAsForAChoiceAndASentTextClosesTheAsk() {
         for ((outcome, line) in mapOf("sent" to "sent", "changed" to "it changed: the new one is next", "gone" to "already answered or closed", "held" to "held: answer it in the terminal")) {
             val t = tile(feed(first, second))

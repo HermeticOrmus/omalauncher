@@ -599,6 +599,28 @@ class OrmusNeedsTileTest {
         assertEquals("c3new", t.text("voiceFor"))
     }
 
+    /** Whatever changes the card while a take is shown (a list read, an option's answer) makes the send key wait 0.7 s. */
+    @Test fun aListReadOrAnOptionsAnswerMakesTheTakesSendKeyWait() {
+        for (what in listOf("read", "refused")) {
+            val t = speakTile(newest)
+            speakTo(t, "use the tile")
+            t.clock = 20.0
+            if (what == "read") {
+                t.fire("f", store(newest.replace("Measured: a tile can answer.", "Measured: a tile can answer, and a longer context now.")))
+            } else {
+                t.tap(program.root, "1 tile")
+                t.fire("sent", Json.parse("""{"code": 409, "ok": false, "out": {"error": "this ask is answered"}, "err": ""}"""))
+            }
+            t.actions.clear()
+            t.clock = 20.3
+            t.tap(program.root, "send")
+            assertTrue("$what: 0.3 s after: ${t.actions}", posts(t).isEmpty())
+            t.clock = 20.8
+            t.tap(program.root, "send")
+            assertEquals(what, 1, posts(t).size)
+        }
+    }
+
     @Test fun aMicWithNothingToListenWithOrAnAnswerInFlightStartsNothing() {
         val off = speakTile(newest)
         off.hear("voice", available = false)
