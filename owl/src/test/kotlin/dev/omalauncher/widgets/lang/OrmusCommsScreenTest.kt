@@ -508,6 +508,47 @@ class OrmusCommsScreenTest {
         assertEquals(listOf("speech start"), t.tap(screen, mic))
     }
 
+    /**
+     * While a take is shown, the line about another send (a quick reply refused, sg silent for 30 s) comes under the speak
+     * row, so the take's send key does not move; and the send key waits 0.7 s after such a line or a change of the field,
+     * as after the text (the review of c2bc54dc: the line came above the row and dropped the send key onto the arrows).
+     */
+    @Test fun aLineAboutAnotherSendMovesNotTheTakesSendKeyWhichWaitsAfterIt() {
+        for (outcome in listOf("refused", "too soon", "silent")) {
+            val t = speaking()
+            speakTo(t, "mañana a las 3")
+            t.clock = 6.0
+            val before = LayoutModel(t, program).hits(324, nodes = screen).single { it.label == "send" }
+            assertEquals(1, t.tap(screen, "1 On it.").count { it.startsWith("run") })
+            t.clock = 20.0
+            if (outcome == "silent") {
+                t.fire("now", Num((t.let("busyAt") as Num).v + 31))
+            } else {
+                t.fire("sent", Str("""{"n": ${t.mark()}, "r": {"ok": false, "outcome": "$outcome"}}"""))
+            }
+            val lines = t.lines(screen)
+            assertTrue("$outcome: the line shows: $lines", lines.any { it.startsWith("sg refused") || it.startsWith("you just replied") || it.startsWith("no answer") })
+            val after = LayoutModel(t, program).hits(324, nodes = screen).single { it.label == "send" }
+            assertEquals("$outcome: the take's send key moved", before, after)
+            t.clock = 20.3
+            assertTrue("$outcome: 0.3 s after the line: ${t.actions}", t.tap(screen, "send").none { it.startsWith("run") })
+            t.clock = 20.8
+            assertEquals("$outcome", 1, t.tap(screen, "send").count { it.startsWith("run") })
+        }
+    }
+
+    /** A field that grows as he types moves the speak row: the take's send key waits 0.7 s after each change of the field. */
+    @Test fun aSendTapWithinSevenTenthsOfASecondOfTheFieldChangingDoesNothing() {
+        val t = speaking()
+        speakTo(t, "mañana")
+        t.clock = 20.0
+        t.change(screen, "write to Ana", "a long typed text that wraps ".repeat(4))
+        t.clock = 20.3
+        assertTrue("${t.actions}", t.tap(screen, "send").none { it.startsWith("run") })
+        t.clock = 20.8
+        assertEquals(1, t.tap(screen, "send").count { it.startsWith("run") })
+    }
+
     @Test fun noDrawingOfTheSpeakRowReadsTime() {
         for (name in listOf("idle", "listening", "text", "sending")) {
             val t = speaking()
