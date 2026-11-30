@@ -178,6 +178,11 @@ internal class LayoutModel(
                 cw = inner
                 ch = tall
             }
+            // The voice key (Mercurio's): 48 dp wide and 46 dp tall, whatever it holds.
+            "VoiceKey" -> {
+                cw = 48.0
+                ch = 46.0
+            }
             // A field: its `lines` of text and the padding the renderer gives a field (a model, like the rest).
             "Input" -> {
                 val fs = (num(c, "fontSize") ?: 15.0) * fontScale
@@ -197,7 +202,7 @@ internal class LayoutModel(
             }
         }
         val fills = c.el.props.containsKey("fill") || num(c, "weight") != null
-        val width = num(c, "width") ?: if (fills || c.el.kind == "Column") w else cw + p[0] + p[2]
+        val width = num(c, "width") ?: if (c.el.kind == "VoiceKey") 48.0 else if (fills || c.el.kind == "Column") w else cw + p[0] + p[2]
         val height = min(num(c, "height") ?: (ch + p[1] + p[3]), availH)
         if (out != null && c.el.handlers["onTap"] != null) {
             out += Hit(x, y, x + width, y + height, host.lines(listOf(c.el), c.env).joinToString(" "))

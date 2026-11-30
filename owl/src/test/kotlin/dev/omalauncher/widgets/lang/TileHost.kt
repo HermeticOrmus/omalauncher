@@ -399,6 +399,25 @@ internal class TileHost(
         return { budget.run { run() } }
     }
 
+    /** The voice key's look in words, from the widget's `voice` source: the mic, bars that follow the voice, bars sweeping. */
+    private fun voiceKeyWord(): String {
+        val i = program.globals.indexOfFirst { it.name == "voice" }
+        val f = (if (i >= 0) slots[i] as? Obj else null)?.fields ?: emptyMap()
+        return when {
+            f["available"]?.truthy == false -> "no mic"
+            f["listening"]?.truthy == true -> "⏹ stop"
+            f["busy"]?.truthy == true -> "…"
+            else -> "🎤 speak"
+        }
+    }
+
+    /** How many VoiceKey nodes the nodes show. */
+    fun voiceKeys(nodes: List<WNode>): Int {
+        var n = 0
+        budget.run { visit(nodes, Env.root(this)) { e, _ -> if (e.kind == "VoiceKey") n++ } }
+        return n
+    }
+
     /** How many Inputs the nodes show. */
     fun inputs(nodes: List<WNode>): Int {
         var n = 0
@@ -455,6 +474,8 @@ internal class TileHost(
             when (n) {
                 is WNode.Element -> {
                     if (n.kind == "Text") out += n.props["text"]?.invoke(env)?.let { (it as? Str)?.v ?: "$it" } ?: ""
+                    // The voice key draws no text: this is what its look says (a mic, bars, bars sweeping), as words.
+                    if (n.kind == "VoiceKey") out += voiceKeyWord()
                     walk(n.children, env, out)
                 }
                 is WNode.If -> walk(if (n.cond(env).truthy) n.then else n.orElse, env, out)

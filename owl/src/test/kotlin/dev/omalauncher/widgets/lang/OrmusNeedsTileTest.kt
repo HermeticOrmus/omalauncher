@@ -357,6 +357,15 @@ class OrmusNeedsTileTest {
         assertTrue("a card with no keys takes a spoken answer too: ${m.lines(program.root)}", m.hasKey(program.root, mic))
     }
 
+    @Test fun theSpeakKeyIsMercuriosVoiceKeyNodeNotATextKey() {
+        val t = speakTile(newest)
+        assertEquals(1, t.voiceKeys(program.root))
+        val key = LayoutModel(t, program).hits(324).single { it.label == mic }
+        assertEquals("48 dp wide, 46 tall: $key", 48.0, key.x1 - key.x0, 0.01)
+        assertEquals(46.0, key.y1 - key.y0, 0.01)
+        assertEquals("not on a card that came in under the thumb", 0, TileHost(program, store(older, newest), now = NOW, runWhen = true).also { it.set("pick", Str("gone")) }.voiceKeys(program.root))
+    }
+
     @Test fun theMicKeyStartsAndStopsTheDictationAndTheLiveTextShowsMuted() {
         val t = speakTile(newest)
         assertEquals(listOf("speech start"), t.tap(program.root, mic))

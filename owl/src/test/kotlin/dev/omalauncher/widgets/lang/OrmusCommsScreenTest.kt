@@ -273,6 +273,15 @@ class OrmusCommsScreenTest {
         )) assertFalse(why, u.hasKey(screen, mic))
     }
 
+    @Test fun theSpeakKeyIsMercuriosVoiceKeyNodeNotATextKey() {
+        val t = speaking()
+        assertEquals(1, t.voiceKeys(screen))
+        assertEquals("none on the tile's card", 0, t.voiceKeys(program.root))
+        val key = LayoutModel(t, program).hits(324, nodes = screen).single { it.label == mic }
+        assertEquals("48 dp wide, 46 tall: $key", 48.0, key.x1 - key.x0, 0.01)
+        assertEquals(46.0, key.y1 - key.y0, 0.01)
+    }
+
     @Test fun theMicKeyStartsAndStopsAndTheSpokenWordsFillTheCardsDraftSentByNothing() {
         val t = speaking()
         assertEquals(listOf("speech start"), t.tap(screen, mic))

@@ -1037,6 +1037,16 @@ class OrmusDecisionsTileTest {
         assertTrue(tile(feed(first), armed = null).hasKey(program.root, mic))
     }
 
+    @Test fun theSpeakKeyIsMercuriosVoiceKeyNodeNotATextKey() {
+        val t = tile(feed(first))
+        assertEquals(1, t.voiceKeys(program.root))
+        val key = LayoutModel(t, program).hits(324).single { it.label == mic }
+        assertEquals("48 dp wide, 46 tall: $key", 48.0, key.x1 - key.x0, 0.01)
+        assertEquals(46.0, key.y1 - key.y0, 0.01)
+        assertTrue("it reads the dictation's state: ${program.commands}", program.commands.any { it.contains("microphone") })
+        assertEquals("no speak row on an ask the tool would refuse", 0, tile(feed(ask("d9", "No sig?", "")), pick = "TMS|d9||0").voiceKeys(program.root))
+    }
+
     @Test fun theMicKeyStartsTheDictationAndTheSameKeyStopsIt() {
         val t = tile(feed(first))
         assertEquals(listOf("speech start"), t.tap(program.root, mic))
