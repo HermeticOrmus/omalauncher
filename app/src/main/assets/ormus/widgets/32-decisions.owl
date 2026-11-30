@@ -165,10 +165,11 @@ widget "decisions" {
   let lastEvent = len(log) > 0 ? last(log) : null
   let sentEvent = last(log.filter(e => e.ok))
   let digestBad = lastEvent != null && !lastEvent.ok
-  // "5m ago", or "just now" for the last minute (fmtAgo says "now") and for a time a little ahead of the phone's clock. The
-  // time of day, with the day when it is not of the last 20 hours, in the phone's time zone.
+  // "5m ago", or "just now" for the last minute (fmtAgo says "now") and up to 5 minutes ahead of the phone's clock; a time
+  // further ahead is a clock fault on one side, and says so. The time of day, with the day when it is not of the last 20
+  // hours, in the phone's time zone.
   let lastAgo = lastEvent == null || now == null ? "" : fmtAgo(lastEvent.at, now)
-  let lastAgoText = lastAgo == "now" || startsWith(lastAgo, "in ") ? "just now" : "${lastAgo} ago"
+  let lastAgoText = lastEvent != null && now != null && lastEvent.at - now > 300 ? "ahead of this phone's clock" : lastAgo == "now" || startsWith(lastAgo, "in ") ? "just now" : "${lastAgo} ago"
   let lastAt = lastEvent == null || now == null ? "" : now - lastEvent.at > 72000 ? fmtTime(lastEvent.at, "EEE HH:mm") : fmtTime(lastEvent.at, "HH:mm")
   let sentAt = sentEvent == null || now == null ? "" : now - sentEvent.at > 72000 ? fmtTime(sentEvent.at, "EEE HH:mm") : fmtTime(sentEvent.at, "HH:mm")
   let digestLine = data == null || now == null ? "" : lastEvent == null ? "no digest yet" : digestBad ? "digest upload failed ${lastAgoText}${sentEvent == null ? "" : " · last sent ${sentAt}"}" : "last digest ${lastAt} · ${lastAgoText}"

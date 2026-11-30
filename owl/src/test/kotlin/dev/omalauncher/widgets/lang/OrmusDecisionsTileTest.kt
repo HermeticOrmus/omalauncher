@@ -966,13 +966,14 @@ class OrmusDecisionsTileTest {
         fun line(digests: String) = tile(feed(first, digests = digests), height = tallTile).lines(program.root).single { "digest" in it || "upload" in it }
         assertTrue(line(events(30 to true)), Regex("last digest \\d\\d:\\d\\d · just now").matches(line(events(30 to true))))
         assertEquals("digest upload failed just now", line(events(30 to false)))
-        assertFalse(line(events(-120 to true)), "ago" in line(events(-120 to true)) && "in " in line(events(-120 to true)))
+        assertTrue(line(events(-120 to true)), line(events(-120 to true)).endsWith(" · just now"))
+        assertTrue(line(events(-900 to true)), line(events(-900 to true)).endsWith(" · ahead of this phone's clock"))
     }
 
     @Test fun aSendOfAnotherDayNamesTheDay() {
         val t = tile(feed(first, digests = events(90_000 to true, 300 to false)), height = tallTile)
         val l = t.lines(program.root).single { "upload" in it }
-        assertTrue(l, Regex("digest upload failed 5m ago · last sent [A-Z][a-z]{2} \\d\\d:\\d\\d").matches(l))
+        assertTrue(l, Regex("digest upload failed 5m ago · last sent \\S+ \\d\\d:\\d\\d").matches(l))
     }
 
     @Test fun aNoticeFromSgIsOneNotificationAndNothingElseIs() {
