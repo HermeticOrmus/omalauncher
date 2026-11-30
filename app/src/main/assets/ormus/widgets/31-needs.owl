@@ -4,7 +4,7 @@ widget "needs" {
   size: 6x4
   minSize: 4x3
 
-  meta { owl: 15; description: "The Needs you cards beside Mercurio: the questions Claude sessions wait on, newest first, one at a time. One numbered key per option answers the card in sg's store (marked via launcher); a card with several picks or more than four options opens the cards page instead. A speak key at the bottom of a picked card dictates with his own voice (the one exception to Mercurio answering agents, Ormus 2026-11-30): the whole text shows, and only his tap on send, at least 0.7 s after the stop tap, posts it as the card's answer for that card alone; cancel, or another card on screen, drops it. A tap on the card opens Mercurio; swipe for the next."; version: "1.0"; license: "MIT"; category: "productivity" }
+  meta { owl: 24; description: "The Needs you cards beside Mercurio: the questions Claude sessions wait on, newest first, one at a time. One numbered key per option answers the card in sg's store (marked via launcher); a card with several picks or more than four options opens the cards page instead. A speak key at the bottom of a picked card dictates with his own voice (the one exception to Mercurio answering agents, Ormus 2026-11-30): the whole text shows, and only his tap on send, at least 0.7 s after the stop tap, posts it as the card's answer for that card alone; cancel, or another card on screen, drops it. A tap on the card opens Mercurio; swipe for the next."; version: "1.0"; license: "MIT"; category: "productivity" }
 
   // The store itself (ormus-platform apps/needs-you on sg), not a feed copy: its web listener lets his phone alone
   // list and answer, so the question text never leaves that gate. The phone reads it over the tailnet.
@@ -133,8 +133,8 @@ widget "needs" {
       let mine = voiceFor == c.id
       let shown = mine && spoken != ""
       let bad = shown && len(spoken) > 4000
-      Box {
-        fill: width
+      VoiceKey {
+        opacity: pending || micBusy || micOff ? 0.45 : 1
         onTap: {
           if time < spokeAt {
             spokeAt = time
@@ -148,12 +148,27 @@ widget "needs" {
             speech("start")
           }
         }
-        Key { word: micOff ? "no mic" : listening ? "⏹ stop" : micBusy ? "…" : "🎤 speak"; strong: listening }
       }
       if listening {
         Text { text: get(heard, "text", ""); fontSize: 13; color: muted }
       } else if get(heard, "error", null) != null && mine {
-        Text { text: get(heard, "error", ""); fontSize: 13; color: red; maxLines: 2 }
+        // One line about a failed take, in red, with dismiss (Mercurio's note line; the launcher keeps no take to retry).
+        Row {
+          gap: 8
+          align: center
+          Text { text: get(heard, "error", ""); fontSize: 13; color: red; maxLines: 2; weight: 1 }
+          Text {
+            text: "dismiss"
+            fontSize: 13
+            color: muted
+            padding: [8, 6]
+            onTap: {
+              voiceFor = ""
+                spoken = ""
+                speech("cancel")
+            }
+          }
+        }
       }
       if shown && !listening {
         Text { text: spoken; fontSize: 15 }

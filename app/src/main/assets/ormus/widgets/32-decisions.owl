@@ -4,7 +4,7 @@ widget "decisions" {
   size: 6x9
   minSize: 4x3
 
-  meta { owl: 15; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, in the feed's order (the lowest rank first). A tall tile (480 dp) also lists the first three, a tap on one shows it, and says when the last digest went or that its upload failed. Each ask shows its choices as dimmed keys that do nothing, the recommended one first; the show key arms the ask, and a tap on a choice sends it (the recommended key in gold) only once it is armed and 0.7 s have passed to sg's decide tool, which sends it to the orchestrator. The phone sends a choice's number, never text of its own; the one exception is words he speaks: a speak key at the bottom of an ask with a signature dictates with his own voice, shows the line sg will type, Answer to <id>: and the text, and only his tap on send, at least 0.7 s after the stop tap, sends it to the same tool, for that ask alone; a tap on cancel, or another ask on screen, drops it. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.1"; license: "MIT"; category: "productivity" }
+  meta { owl: 24; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, in the feed's order (the lowest rank first). A tall tile (480 dp) also lists the first three, a tap on one shows it, and says when the last digest went or that its upload failed. Each ask shows its choices as dimmed keys that do nothing, the recommended one first; the show key arms the ask, and a tap on a choice sends it (the recommended key in gold) only once it is armed and 0.7 s have passed to sg's decide tool, which sends it to the orchestrator. The phone sends a choice's number, never text of its own; the one exception is words he speaks: a speak key at the bottom of an ask with a signature dictates with his own voice, shows the line sg will type, Answer to <id>: and the text, and only his tap on send, at least 0.7 s after the stop tap, sends it to the same tool, for that ask alone; a tap on cancel, or another ask on screen, drops it. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.1"; license: "MIT"; category: "productivity" }
 
   // sg's decisions feed (ormus-feeds): the open asks of each orchestrator and the documents on the reMarkable. It is
   // read-only; an answer goes through the decide tool below, which checks it all again.
@@ -340,8 +340,8 @@ widget "decisions" {
       // decide adds the prefix. `spoken` is trimmed, as the voice service can start a text with a space.
       let line = "Answer to ${c.id}: ${spoken}"
       let bad = shown && (len(line) > 500 || match(line, replyBad) != null)
-      Box {
-        fill: width
+      VoiceKey {
+        opacity: busy != "" || micBusy || micOff ? 0.45 : 1
         onTap: {
           let mic1 = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
           if time < spokeAt {
@@ -356,12 +356,27 @@ widget "decisions" {
             speech("start")
           }
         }
-        Key { word: micOff ? "no mic" : listening ? "⏹ stop" : micBusy ? "…" : "🎤 speak"; strong: listening; quiet: busy != "" || micBusy || micOff }
       }
       if listening {
         Text { text: get(heard, "text", ""); fontSize: 13; color: muted }
       } else if get(heard, "error", null) != null && mine {
-        Text { text: get(heard, "error", ""); fontSize: 13; color: red; maxLines: 2 }
+        // One line about a failed take, in red, with dismiss (Mercurio's note line; the launcher keeps no take to retry).
+        Row {
+          gap: 8
+          align: center
+          Text { text: get(heard, "error", ""); fontSize: 13; color: red; maxLines: 2; weight: 1 }
+          Text {
+            text: "dismiss"
+            fontSize: 13
+            color: muted
+            padding: [8, 6]
+            onTap: {
+              voiceFor = ""
+                spoken = ""
+                speech("cancel")
+            }
+          }
+        }
       }
       if shown && !listening {
         Text { text: line; fontSize: 15 }
