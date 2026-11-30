@@ -17,6 +17,8 @@ What this fork adds to the release below it; none of it is in the Play build.
   {text, via: "launcher"} to the card's answer URL (the one exception to Mercurio answering agents), comms puts the words
   in the chat's draft and a send key under the field sends it as the field does. The launcher's dictation no longer
   asks sg's voice for `style=verbatim`: like Mercurio's voice key it sends no style and the server picks its own.
+  The speak key is Mercurio's own voice key as a new node, `VoiceKey` (owl 24): a mic, nine gold bars that follow the
+  voice, dim bars sweeping while sg works on the take, and under it a red line with dismiss when a take fails.
 
 - A tall decisions tile (700 dp or more: a whole page on Saturn) shows, above the card, when the last digest went (or
   that its upload failed, in red) and the first three open asks with their rank, one line each. A tap on one of them
