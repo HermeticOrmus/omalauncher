@@ -18,6 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +41,7 @@ import dev.omalauncher.R
 import dev.omalauncher.ui.LauncherStyle
 import dev.omalauncher.ui.Palette
 import dev.omalauncher.voice.VoiceKeyBars
+import dev.omalauncher.voice.VoiceKeySight
 import dev.omalauncher.voice.VoiceKeyState
 import dev.omalauncher.widgets.runtime.WidgetInstance
 
@@ -52,7 +56,8 @@ import dev.omalauncher.widgets.runtime.WidgetInstance
  * nothing else of the widget; the sweep is this node's own animation. Nothing here reads `time`.
  *
  * When the last voice key of the widget leaves the screen (Back closes it, an answer takes the card away), the widget's
- * take ends: a microphone with no key to stop it must not stay on. A screen reader reads what the key does now, as
+ * take ends: a microphone with no key to stop it must not stay on. When a key still composed goes out of sight (its home
+ * page swiped away, its screen hidden), a take still recording stops as his stop tap would, and its text waits on the card. A screen reader reads what the key does now, as
  * Mercurio's key says it.
  */
 @Composable
@@ -64,6 +69,11 @@ internal fun VoiceKeyNode(
     DisposableEffect(inst) {
         inst.voiceKeyShown()
         onDispose { inst.voiceKeyGone() }
+    }
+    val hidden = LocalScreenNodesHidden.current ?: LocalHomeCovered.current
+    val sight = remember(inst) { VoiceKeySight() }
+    LaunchedEffect(inst, hidden) {
+        snapshotFlow { hidden() }.collect { if (sight.hidden(it)) inst.voiceKeyHidden() }
     }
     val description =
         stringResource(

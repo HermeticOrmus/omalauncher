@@ -157,6 +157,13 @@ val LocalHomeCovered = staticCompositionLocalOf<() -> Boolean> { { false } }
 /** Whether a widget screen kept composed is out of sight (see [WidgetScreen]). */
 private val LocalScreenHidden = staticCompositionLocalOf<() -> Boolean> { { false } }
 
+/**
+ * Inside a widget's screen or key bar: whether those nodes are out of sight, for the voice key. Null on home's tiles,
+ * where [LocalHomeCovered] says it (a page swiped away, the drawer over home). A screen does not read the home's flag:
+ * home is covered whenever a screen is open.
+ */
+internal val LocalScreenNodesHidden = staticCompositionLocalOf<(() -> Boolean)?> { null }
+
 /** Whether an Input's `focus` may take focus: only on a screen the user opened, never on a tile or in a preview. */
 val LocalInputFocus = staticCompositionLocalOf { false }
 
@@ -274,12 +281,14 @@ private fun ScreenNodes(
 ) {
     val nodes = inst.program.screen ?: return
     if (inst.program.animated) FrameClock(inst, LocalScreenHidden.current)
-    BoxWithConstraints(modifier) {
-        // Set before the nodes compose, so the first frame already has the size instead of null.
-        inst.setScreen(maxWidth.value.toDouble(), maxHeight.value.toDouble())
-        Column(column) {
-            CompositionLocalProvider(LocalLongPress provides true, LocalRipple provides ripple) {
-                Nodes(nodes, inst.root, inst, this)
+    CompositionLocalProvider(LocalScreenNodesHidden provides LocalScreenHidden.current) {
+        BoxWithConstraints(modifier) {
+            // Set before the nodes compose, so the first frame already has the size instead of null.
+            inst.setScreen(maxWidth.value.toDouble(), maxHeight.value.toDouble())
+            Column(column) {
+                CompositionLocalProvider(LocalLongPress provides true, LocalRipple provides ripple) {
+                    Nodes(nodes, inst.root, inst, this)
+                }
             }
         }
     }

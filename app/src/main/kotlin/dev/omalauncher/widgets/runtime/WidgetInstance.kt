@@ -178,6 +178,9 @@ interface Services {
     /** A voice key of [owner]'s widget left the screen; with none left, its take ends. */
     fun voiceKeyGone(owner: Any) {}
 
+    /** A voice key of [owner]'s widget went out of sight; a take still recording stops. */
+    fun voiceKeyHidden(owner: Any) {}
+
     /** The whole text of [owner]'s dictation that just ended, or null: what its `on said.final` may type. */
     fun heard(owner: Any): String? = null
 
@@ -1304,6 +1307,9 @@ class WidgetInstance(
 
     /** This widget's voice key left the screen: with no other one left, its take ends. */
     fun voiceKeyGone() = services.voiceKeyGone(this)
+
+    /** This widget's voice key went out of sight: a take still recording stops. */
+    fun voiceKeyHidden() = services.voiceKeyHidden(this)
 
     fun terminal(
         node: Any,

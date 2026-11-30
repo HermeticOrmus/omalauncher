@@ -128,6 +128,15 @@ class Dictation(
         speech.error = null
     }
 
+    /**
+     * A voice key of [owner] went out of sight (its page swiped away, its screen hidden). A take still recording stops,
+     * as his stop tap would: sg turns it into text, which waits on its card for his send tap, so nothing he said is
+     * lost and nothing is sent. A take sg already works on goes on.
+     */
+    fun keyHidden(owner: Any) {
+        if (this.owner === owner && speech.listening) speech.stop()
+    }
+
     /** The loudness readings of [owner]'s take for the key's bars. Read by the key's node only, never by the widget's state. */
     fun levels(owner: Any): List<Float> = if (this.owner === owner) speech.levels else emptyList()
 

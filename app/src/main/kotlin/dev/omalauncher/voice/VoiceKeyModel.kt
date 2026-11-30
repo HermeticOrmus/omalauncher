@@ -119,6 +119,27 @@ class VoiceKeyHolders {
     }
 }
 
+/**
+ * Whether a voice key that is still composed has gone out of his sight: its home page swiped away (the pager keeps two
+ * pages either side composed), or its screen kept but hidden. Then its widget's take stops: a microphone with no key in
+ * sight must not stay on. A key out of sight before it was ever in sight does nothing: a page laid out ahead of the swipe
+ * reads as out of sight first. One per key, main thread only.
+ */
+class VoiceKeySight {
+    private var seen = false
+
+    /** The key is now [hidden] or not; true once, as it leaves sight after it was in sight. */
+    fun hidden(hidden: Boolean): Boolean {
+        if (!hidden) {
+            seen = true
+            return false
+        }
+        val left = seen
+        seen = false
+        return left
+    }
+}
+
 object VoiceKeyBars {
     const val BAR_COUNT = 9
 

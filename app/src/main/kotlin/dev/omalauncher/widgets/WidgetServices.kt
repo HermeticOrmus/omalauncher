@@ -309,6 +309,8 @@ class WidgetServices(
 
     override fun voiceKeyGone(owner: Any) = runtime.dictation.keyGone(owner)
 
+    override fun voiceKeyHidden(owner: Any) = runtime.dictation.keyHidden(owner)
+
     override fun heard(owner: Any) = runtime.dictation.heard(owner)
 
     /** "work" or "clone" for an app in a profile beside the launcher's own, as the drawer marks it; null for its own. */
