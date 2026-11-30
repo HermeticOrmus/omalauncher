@@ -4,7 +4,7 @@ widget "needs" {
   size: 6x4
   minSize: 4x3
 
-  meta { owl: 13; description: "The Needs you cards beside Mercurio: the questions Claude sessions wait on, newest first, one at a time. One numbered key per option answers the card in sg's store (marked via launcher); a card with several picks or more than four options opens the cards page instead. A tap on the card opens Mercurio; swipe for the next."; version: "1.0"; license: "MIT"; category: "productivity" }
+  meta { owl: 15; description: "The Needs you cards beside Mercurio: the questions Claude sessions wait on, newest first, one at a time. One numbered key per option answers the card in sg's store (marked via launcher); a card with several picks or more than four options opens the cards page instead. A speak key at the bottom of a picked card dictates with his own voice (the one exception to Mercurio answering agents, Ormus 2026-11-30): the whole text shows, and only his tap on send, at least 0.7 s after the stop tap, posts it as the card's answer for that card alone; cancel, or another card on screen, drops it. A tap on the card opens Mercurio; swipe for the next."; version: "1.0"; license: "MIT"; category: "productivity" }
 
   // The store itself (ormus-platform apps/needs-you on sg), not a feed copy: its web listener lets his phone alone
   // list and answer, so the question text never leaves that gate. The phone reads it over the tailnet.
@@ -28,6 +28,8 @@ widget "needs" {
   on sent {
     if value != null && value.ok {
       haptic()
+      voiceFor = ""
+      spoken = ""
     }
   }
   let said = sent == null ? "" : sent.ok ? "answered" : sent.code == 409 ? "already closed" : sent.code == 403 ? "this phone may not answer" : sent.code == -1 ? "sg did not answer" : "refused: ${sent.out != null && sent.out.error != null ? sent.out.error : sent.code}"
@@ -48,6 +50,36 @@ widget "needs" {
   // `on f` would not run for the first list, nor again while the store's list stays the same.
   when pick == "" && len(ids) > 0 {
     pick = ids[0]
+  }
+  // Dictation (Ormus, 2026-11-30: "add another option for all cards where I can speak into it"). The launcher's own
+  // `speech(...)`: one tap starts, one tap stops, sg's voice answers once with the whole text. `voiceFor` is the card the
+  // mic key started it on, `spoken` the text shown for it (lines joined with one space, trimmed), `spokeAt` when (`time`)
+  // the stop key was tapped: the send key and the mic key do nothing for 0.7 s after it. The words belong to that card:
+  // any other card on screen drops them and cancels the dictation, and a late final text for another card is dropped.
+  // Nothing is sent by the dictation or a trigger, only the send key's tap. `sentText` is whether the last send was a
+  // text: its line shows under the speak row, so no key moves when it comes.
+  source voice = android.speech
+  state voiceFor = ""
+  state spoken = ""
+  state spokeAt = -100
+  state sentText = false
+  let heard = voice ?? {}
+  let listening = get(heard, "listening", false) == true
+  let micBusy = get(heard, "busy", false) == true
+  let micOff = get(heard, "available", true) == false
+  // The card on screen with live controls: the picked one, by its id.
+  let cardKey = card == null || !pinned ? "" : card.id
+  on voice.final {
+    if value {
+      if voiceFor != "" && voiceFor == cardKey {
+        spoken = trim(join(lines(value).map(l => trim(l)), " "))
+      }
+    }
+  }
+  when voiceFor != "" && voiceFor != cardKey {
+    voiceFor = ""
+    spoken = ""
+    speech("cancel")
   }
   // A reply for a card not on screen (answered and gone, or swiped away) shows in the headline, for two minutes.
   let away = sentFor != "" && (card == null || card.id != sentFor)
@@ -84,10 +116,86 @@ widget "needs" {
           sentFor = c.id
           sentTime = now ?? 0
           sent = null
+          sentText = false
           sent = post("https://sg.tailb43a3a.ts.net/needs/api/asks/${enc(c.id)}/answer", {choice: [o.label], via: "launcher"})
         }
       }
       Key { word: pending && sentFor == c.id ? "…" : "${n} ${o.label}"; strong: strong }
+    }
+  }
+
+  // The speak row, last on the card, so nothing above it moves in any of its states. The mic key stays in its place
+  // whatever it reads; the words come under it and the send key under the words, so a double tap on stop never lands on
+  // send. The text is drawn whole, no line limit: he reads what is sent. The store takes a text of 1 to 4000 characters.
+  component Speak(c) {
+    Column {
+      gap: 6
+      let mine = voiceFor == c.id
+      let shown = mine && spoken != ""
+      let bad = shown && len(spoken) > 4000
+      Box {
+        fill: width
+        onTap: {
+          if time < spokeAt {
+            spokeAt = time
+          }
+          if listening {
+            spokeAt = time
+            speech("stop")
+          } else if !pending && !micBusy && !micOff && pinned && c.id == pick && c.id == cardKey && !(sentFor == c.id && answered) && time - spokeAt >= 0.7 {
+            voiceFor = c.id
+            spoken = ""
+            speech("start")
+          }
+        }
+        Key { word: micOff ? "no mic" : listening ? "⏹ stop" : micBusy ? "…" : "🎤 speak"; strong: listening }
+      }
+      if listening {
+        Text { text: get(heard, "text", ""); fontSize: 13; color: muted }
+      } else if get(heard, "error", null) != null && mine {
+        Text { text: get(heard, "error", ""); fontSize: 13; color: red; maxLines: 2 }
+      }
+      if shown && !listening {
+        Text { text: spoken; fontSize: 15 }
+        if bad {
+          Text { text: "this text cannot be sent: say it again"; fontSize: 13; color: red; maxLines: 3 }
+        }
+        Row {
+          gap: 8
+          if !bad {
+            Box {
+              fill: width
+              weight: 2
+              onTap: {
+                if time < spokeAt {
+                  spokeAt = time
+                }
+                if !pending && !listening && !micBusy && pinned && voiceFor == c.id && c.id == pick && c.id == cardKey && spoken != "" && len(spoken) <= 4000 && !(sentFor == c.id && answered) && time - spokeAt >= 0.7 {
+                  sentFor = c.id
+                  sentTime = now ?? 0
+                  sent = null
+                  sentText = true
+                  sent = post("https://sg.tailb43a3a.ts.net/needs/api/asks/${enc(c.id)}/answer", {text: spoken, via: "launcher"})
+                }
+              }
+              Key { word: pending && sentFor == c.id ? "…" : "send"; strong: true }
+            }
+          }
+          Box {
+            fill: width
+            weight: 1
+            onTap: {
+              voiceFor = ""
+              spoken = ""
+              speech("cancel")
+            }
+            Key { word: "cancel" }
+          }
+        }
+      }
+      if said != "" && sentText && sentFor == c.id && !answered {
+        Text { text: said; fontSize: 13; color: red; maxLines: 2 }
+      }
     }
   }
 
@@ -140,8 +248,11 @@ widget "needs" {
           }
         }
       }
-      if said != "" && sentFor == c.id && !answered {
+      if said != "" && !sentText && sentFor == c.id && !answered {
         Text { text: said; fontSize: 13; color: red; maxLines: 2 }
+      }
+      if pinned && !(sentFor == c.id && answered) {
+        Speak { c: c }
       }
     }
   }

@@ -5,7 +5,7 @@ widget "comms-alqvimia" {
   // The folded card alone needs 230 dp of height: a 4x3 tile (about 190) cannot hold it.
   minSize: 6x4
 
-  meta { owl: 18; description: "The WhatsApp chats that wait on Ormus, one card at a time: who, their last line, how long ago, and his own quick replies as numbered keys that send through sg; a tap on the card opens its screen, with the messages before their last one, reactions and a field to write back; swipe for the next. Under it, the other chats that wait; the tile's screen lists every project's chats and the ones with no project, and its card shows the messages before their last one, reactions on it and a field to write back without opening WhatsApp."; version: "1.2"; license: "MIT"; category: "productivity" }
+  meta { owl: 18; description: "The WhatsApp chats that wait on Ormus, one card at a time: who, their last line, how long ago, and his own quick replies as numbered keys that send through sg; a tap on the card opens its screen, with the messages before their last one, reactions and a field to write back; swipe for the next. Under it, the other chats that wait; the tile's screen lists every project's chats and the ones with no project, and its card shows the messages before their last one, reactions on it and a field to write back without opening WhatsApp. On the screen's card a speak key dictates with his own voice into that field, so he may edit the words, and a send key under the field sends the draft as the field does: only his tap sends, at least 0.7 s after the stop tap; another card on screen cancels the dictation and takes the spoken words out of the field."; version: "1.2"; license: "MIT"; category: "productivity" }
 
   // Built on sg (ormus-feeds), where the chat registry, his reply texts and the Periskope key live. The phone only
   // reads the result over the tailnet and names a chat by `k` (the feed's short hash) and a reply by its number.
@@ -40,6 +40,47 @@ widget "comms-alqvimia" {
   // The number the last send carries (`n` in what comes back): an answer of an older send that comes late is not
   // taken for the last one's.
   state sentMark = 0
+  // Dictation (Ormus, 2026-11-30: "add another option for all cards where I can speak into it"). The launcher's own
+  // `speech(...)`: one tap starts, one tap stops, sg's voice answers once with the whole text, which goes into the
+  // draft of the chat the mic key started it on (`voiceFor` is that card's id). `spokenBase` is what was in the field before
+  // the take and `spokenDraft` the field right after it: a new take replaces the last one, not what he typed, and a
+  // field he edited since gets the new words added after it. `spokeAt` is when (`time`) the stop key was tapped: the send
+  // key and the mic key do nothing for 0.7 s after it. Another card on screen cancels the dictation and takes the
+  // words spoken out of the draft (what he typed stays, as any draft); a late final text for another card is dropped.
+  // Nothing is sent by the dictation or a trigger, only the send key's tap.
+  source voice = android.speech
+  state voiceFor = ""
+  state spokenDraft = ""
+  state spokenBase = ""
+  state spokeAt = -100
+  let heard = voice ?? {}
+  let listening = get(heard, "listening", false) == true
+  let micBusy = get(heard, "busy", false) == true
+  let micOff = get(heard, "available", true) == false
+  on voice.final {
+    if value {
+      if voiceFor != "" && voiceFor == cardId && card != null {
+        let words = trim(join(lines(value).map(l => trim(l)), " "))
+        let mine = draftFor == card.k ? draft : ""
+        let base = mine != "" && mine == spokenDraft ? spokenBase : mine
+        if words != "" {
+          spokenBase = base
+          spokenDraft = trim("${base} ${words}")
+          draft = spokenDraft
+          draftFor = card.k
+        }
+      }
+    }
+  }
+  when voiceFor != "" && voiceFor != cardId {
+    if spokenDraft != "" && draft == spokenDraft && startsWith(voiceFor, draftFor + "|") {
+      draft = spokenBase
+    }
+    voiceFor = ""
+    spokenDraft = ""
+    spokenBase = ""
+    speech("cancel")
+  }
   on sent {
     let got = parseJson(value ?? "")
     // Another send's answer, late: the last send's own answer is still to come, so this one changes nothing.
@@ -52,6 +93,11 @@ widget "comms-alqvimia" {
       let kind = busy != "" ? busyN : sentN
       if reply != null && reply.ok && kind == 20 && draftFor != "" && startsWith(who, draftFor + "|") {
         draft = ""
+      }
+      if reply != null && reply.ok && kind == 20 {
+        voiceFor = ""
+        spokenDraft = ""
+        spokenBase = ""
       }
       saidFor = who
       busy = ""
@@ -285,6 +331,31 @@ widget "comms-alqvimia" {
   component Write(c) {
     Column {
       let cid = "${c.k}|${c.text ?? ""}"
+      // The speak key sits above the field and the send key under it, so a double tap on stop never lands on send; a
+      // line of fixed height between the key and the field holds the live text or the reason it could not listen, so the
+      // field never moves. The mic key keeps its place whatever it reads.
+      Box {
+        fill: width
+        onTap: {
+          let me = "${c.k}|${c.text ?? ""}"
+          if time < spokeAt {
+            spokeAt = time
+          }
+          if listening {
+            spokeAt = time
+            speech("stop")
+          } else if busy == "" && !micBusy && !micOff && me == pick && me == cardId && time - spokeAt >= 0.7 {
+            voiceFor = me
+            speech("start")
+          }
+        }
+        Key { word: micOff ? "no mic" : listening ? "⏹ stop" : micBusy ? "…" : "🎤 speak"; strong: listening; dim: busy != "" || micBusy || micOff }
+      }
+      Box {
+        fill: width
+        height: 18
+        Text { text: listening ? get(heard, "text", "") : voiceFor == cid && get(heard, "error", null) != null ? get(heard, "error", "") : ""; fontSize: 13; color: listening ? muted : red; maxLines: 1 }
+      }
       Input {
         placeholder: busy == cid && busyN == 20 ? "sending…" : "write to ${c.name}…"
         text: draftFor == c.k ? draft : ""
@@ -314,6 +385,29 @@ widget "comms-alqvimia" {
             sent = run("r=$(printf %s ${sh(toJson(merge({k: c.k, text: value}, c.sig != null ? {sig: c.sig} : {})))} | ${replySsh}); x=$?; [ -n \"$r\" ] || r=null; printf '{\"n\":%s,\"r\":%s,\"x\":%s}' ${sentMark} \"$r\" $x")
           }
         }
+      }
+      // The draft sent as the field's own send does: the picked card, text that is not blank, one send at a time. The
+      // text is the draft of this chat as it is now, never a value drawn earlier.
+      Box {
+        fill: width
+        onTap: {
+          let me = "${c.k}|${c.text ?? ""}"
+          let text = draftFor == c.k ? draft : ""
+          if time < spokeAt {
+            spokeAt = time
+          }
+          if busy == "" && !listening && !micBusy && trim(text) != "" && pick == me && time - spokeAt >= 0.7 {
+            busy = me
+            busyN = 20
+            sentFor = busy
+            sentN = 20
+            sentMark = 1 + int(random(1000000000))
+            busyAt = now ?? 0
+            said = ""
+            sent = run("r=$(printf %s ${sh(toJson(merge({k: c.k, text: text}, c.sig != null ? {sig: c.sig} : {})))} | ${replySsh}); x=$?; [ -n \"$r\" ] || r=null; printf '{\"n\":%s,\"r\":%s,\"x\":%s}' ${sentMark} \"$r\" $x")
+          }
+        }
+        Key { word: busy == cid && busyN == 20 ? "…" : "send"; strong: true; dim: busy != "" || trim(draftFor == c.k ? draft : "") == "" }
       }
     }
   }

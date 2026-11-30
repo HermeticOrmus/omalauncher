@@ -379,7 +379,7 @@ class OrmusCommsScreenTest {
             val own = setOf(mic, stop, "…", "no mic")
             fun micOf(h: List<LayoutModel.Hit>) = h.filter { it.label in own }.minByOrNull { it.y0 }!!
             fun sendOf(h: List<LayoutModel.Hit>) = h.filter { it.label == "send" || it.label == "…" }.maxByOrNull { it.y0 }!!
-            fun rest(h: List<LayoutModel.Hit>) = h.filter { it.label !in own && it.label != "send" }
+            fun rest(h: List<LayoutModel.Hit>) = h.filter { it.y1 <= micOf(h).y0 }
             val stopKey = micOf(listeningHits)
             assertEquals(stop, stopKey.label)
             val send = sendOf(shownHits)

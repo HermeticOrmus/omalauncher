@@ -4,7 +4,7 @@ widget "decisions" {
   size: 6x9
   minSize: 4x3
 
-  meta { owl: 13; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, in the feed's order (the lowest rank first). A tall tile (480 dp) also lists the first three, a tap on one shows it, and says when the last digest went or that its upload failed. Each ask shows its choices as dimmed keys that do nothing, the recommended one first; the show key arms the ask, and a tap on a choice sends it (the recommended key in gold) only once it is armed and 0.7 s have passed to sg's decide tool, which sends it to the orchestrator. The phone sends a choice's number, never text. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.1"; license: "MIT"; category: "productivity" }
+  meta { owl: 15; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, in the feed's order (the lowest rank first). A tall tile (480 dp) also lists the first three, a tap on one shows it, and says when the last digest went or that its upload failed. Each ask shows its choices as dimmed keys that do nothing, the recommended one first; the show key arms the ask, and a tap on a choice sends it (the recommended key in gold) only once it is armed and 0.7 s have passed to sg's decide tool, which sends it to the orchestrator. The phone sends a choice's number, never text of its own; the one exception is words he speaks: a speak key at the bottom of an ask with a signature dictates with his own voice, shows the whole text, and only his tap on send, at least 0.7 s after the stop tap, sends it to the same tool, for that ask alone; a tap on cancel, or another ask on screen, drops it. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.1"; license: "MIT"; category: "productivity" }
 
   // sg's decisions feed (ormus-feeds): the open asks of each orchestrator and the documents on the reMarkable. It is
   // read-only; an answer goes through the decide tool below, which checks it all again.
@@ -41,6 +41,35 @@ widget "decisions" {
   // until 40 newer ones push them out of this list or the launcher restarts. (The feed drops them itself on a later read.)
   state closed = []
 
+  // Dictation (Ormus, 2026-11-30: "add another option for all cards where I can speak into it"). The launcher's own
+  // `speech(...)`: one tap starts, one tap stops, sg's voice answers once with the whole text. `voiceFor` is the ask the mic
+  // key started it on, `spoken` the text shown for it (lines joined with one space, trimmed), `spokeAt` when (`time`) the
+  // stop key was tapped: the send key and the mic key do nothing for 0.7 s after it, so a double tap on stop lands on
+  // neither. The words belong to that ask: any other ask on screen drops them and cancels the dictation, and a late final
+  // text for another ask is dropped. Nothing is sent by the dictation or a trigger: only the send key's tap. `sayText` is
+  // whether the line about the last send is about a text (it shows under the speak row, so no key moves when it comes).
+  source voice = android.speech
+  state voiceFor = ""
+  state spoken = ""
+  state spokeAt = -100
+  state sayText = false
+  let heard = voice ?? {}
+  let listening = get(heard, "listening", false) == true
+  let micBusy = get(heard, "busy", false) == true
+  let micOff = get(heard, "available", true) == false
+  on voice.final {
+    if value {
+      if voiceFor != "" && voiceFor == cardKey {
+        spoken = trim(join(lines(value).map(l => trim(l)), " "))
+      }
+    }
+  }
+  when voiceFor != "" && voiceFor != cardKey {
+    voiceFor = ""
+    spoken = ""
+    speech("cancel")
+  }
+
   // The decide tool over SSH, as the comms tile's reply tool: the answer is JSON on stdin, so no shell on the way reads
   // it as code. What comes back is read whole, then wrapped as {"n": a number of its own, "r": the tool's answer or
   // null, "x": ssh's exit code}: two equal answers in a row still count as two, and a dropped ssh is still JSON.
@@ -64,6 +93,8 @@ widget "decisions" {
       } else if r != null && r.ok {
         haptic()
         said = "sent"
+        voiceFor = ""
+        spoken = ""
         closed = take(flatten([[sentFor], closed]), 40)
       } else {
         // No answer (ssh dropped, or sg printed nothing) is never "nothing was sent": the choice may have gone. The ask
@@ -248,6 +279,7 @@ widget "decisions" {
               sentMark = 1 + int(random(1000000000))
               busyAt = now ?? 0
               said = ""
+              sayText = false
               reply = run("r=$(printf %s ${sh(toJson({src: c.src, id: c.id, n: o.n, sig: c.sig}))} | ${decideSsh}); x=$?; [ -n \"$r\" ] || r=null; printf '{\"n\":%s,\"r\":%s,\"x\":%s}' ${sentMark} \"$r\" $x")
             }
           }
@@ -294,6 +326,88 @@ widget "decisions" {
     }
   }
 
+  // The speak row, last on the card, so nothing above it moves in any of its states. The mic key stays in its place
+  // whatever it reads (speak, stop, dots while sg works, no mic); the words come under it, and the send key under the
+  // words, so a double tap on stop never lands on send. The text is drawn whole, no line limit: he reads what is sent.
+  component Speak(c) {
+    Column {
+      gap: 6
+      let k = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
+      let mine = voiceFor == k
+      let shown = mine && spoken != ""
+      // sg's decide tool checks the text again with its own rule: 1 to 500 characters, as a choice's reply.
+      let bad = shown && (len(spoken) > 500 || match(spoken, replyBad) != null)
+      Box {
+        fill: width
+        onTap: {
+          let mic1 = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
+          if time < spokeAt {
+            spokeAt = time
+          }
+          if listening {
+            spokeAt = time
+            speech("stop")
+          } else if busy == "" && !micBusy && !micOff && mic1 == pick && mic1 == cardKey && c.sig != null && c.sig != "" && time - spokeAt >= 0.7 {
+            voiceFor = mic1
+            spoken = ""
+            speech("start")
+          }
+        }
+        Key { word: micOff ? "no mic" : listening ? "⏹ stop" : micBusy ? "…" : "🎤 speak"; strong: listening; quiet: busy != "" || micBusy || micOff }
+      }
+      if listening {
+        Text { text: get(heard, "text", ""); fontSize: 13; color: muted }
+      } else if get(heard, "error", null) != null && mine {
+        Text { text: get(heard, "error", ""); fontSize: 13; color: red; maxLines: 2 }
+      }
+      if shown && !listening {
+        Text { text: spoken; fontSize: 15 }
+        if bad {
+          Text { text: "this text cannot be sent: say it again, or answer in the terminal"; fontSize: 13; color: red; maxLines: 3 }
+        }
+        Row {
+          gap: 8
+          if !bad {
+            Box {
+              fill: width
+              weight: 2
+              onTap: {
+                let k2 = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
+                if time < spokeAt {
+                  spokeAt = time
+                }
+                if busy == "" && !listening && !micBusy && voiceFor == k2 && k2 == pick && k2 == cardKey && c.sig != null && c.sig != "" && spoken != "" && len(spoken) <= 500 && match(spoken, replyBad) == null && time - spokeAt >= 0.7 {
+                  busy = k2
+                  busyN = 0
+                  sentFor = k2
+                  sentMark = 1 + int(random(1000000000))
+                  busyAt = now ?? 0
+                  said = ""
+                  sayText = true
+                  reply = run("r=$(printf %s ${sh(toJson({src: c.src, id: c.id, sig: c.sig, text: spoken}))} | ${decideSsh}); x=$?; [ -n \"$r\" ] || r=null; printf '{\"n\":%s,\"r\":%s,\"x\":%s}' ${sentMark} \"$r\" $x")
+                }
+              }
+              Key { word: busy == k && busyN == 0 ? "…" : "send"; strong: true; quiet: busy != "" }
+            }
+          }
+          Box {
+            fill: width
+            weight: 1
+            onTap: {
+              voiceFor = ""
+              spoken = ""
+              speech("cancel")
+            }
+            Key { word: "cancel" }
+          }
+        }
+      }
+      if said != "" && sayText && saidFor == k {
+        Text { text: said; fontSize: 13; color: said == "sent" ? foreground : red; maxLines: 2 }
+      }
+    }
+  }
+
   component Card(c) {
     Column {
       gap: 6
@@ -334,7 +448,7 @@ widget "decisions" {
           }
         }
       }
-      if said != "" && saidFor == "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}" {
+      if said != "" && !sayText && saidFor == "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}" {
         Text { text: said; fontSize: 13; color: said == "sent" ? foreground : red; maxLines: 2 }
       }
       if usable && !live {
@@ -368,6 +482,9 @@ widget "decisions" {
           }
           Text { text: "next"; fontSize: 13; color: muted; align: center; maxLines: 1 }
         }
+      }
+      if sigOk {
+        Speak { c: c }
       }
     }
   }

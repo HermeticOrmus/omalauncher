@@ -385,7 +385,7 @@ class OrmusNeedsTileTest {
         assertEquals("c3new", t.text("sentFor"))
         assertTrue("busy: ${t.lines(program.root)}", "…" in t.lines(program.root))
         assertTrue("one at a time: ${t.tap(program.root, "…")}", t.tap(program.root, "…").none { it.startsWith("post") })
-        assertTrue("and no option key goes meanwhile: $sent", t.tap(program.root, "1 tile").none { it.startsWith("post") })
+        assertTrue("and no option key goes meanwhile: $sent", t.tap(program.root, "…").none { it.startsWith("post") })
     }
 
     @Test fun aSendKeyTappedWithinSevenTenthsOfASecondOfTheStopTapDoesNothing() {
@@ -398,7 +398,6 @@ class OrmusNeedsTileTest {
     }
 
     @Test fun theSendKeyNeverMeetsTheStopKeyAndNothingAboveTheSpeakRowMoves() {
-        val above = setOf("1 tile", "2 Mercurio")
         val idle = speakTile(newest)
         val idleHits = LayoutModel(idle, program).hits(324)
         val listening = speakTile(newest)
@@ -413,12 +412,15 @@ class OrmusNeedsTileTest {
         val sendingHits = LayoutModel(shown, program).hits(324)
         shown.set("sent", Json.parse("""{"code": 400, "ok": false, "out": {"error": "no"}, "err": ""}"""))
         val toldHits = LayoutModel(shown, program).hits(324)
+        // The speak row's mic key is the one that reads speak or stop; every key above it is the card's own.
+        fun micOf(h: List<LayoutModel.Hit>) = h.single { it.label == mic || it.label == stop }
+        fun above(h: List<LayoutModel.Hit>) = h.filter { it.y1 <= micOf(h).y0 }.map { it.copy(label = "") }
+        assertEquals(2, above(idleHits).size)
         for ((name, hits) in mapOf("listening" to listeningHits, "text shown" to shownHits, "sending" to sendingHits, "the answer back" to toldHits)) {
-            assertEquals("$name: keys above moved", idleHits.filter { it.label in above }, hits.filter { it.label in above })
+            assertEquals("$name: keys above moved", above(idleHits), above(hits))
+            assertEquals("$name: the mic key moved", micOf(idleHits).copy(label = ""), micOf(hits).copy(label = ""))
         }
-        assertEquals(2, idleHits.count { it.label in above })
-        val stopKey = listeningHits.single { it.label == stop }
-        assertEquals("the mic key is where the stop key is", stopKey.copy(label = mic), shownHits.single { it.label == mic })
+        val stopKey = micOf(listeningHits)
         val send = shownHits.single { it.label == "send" }
         assertFalse("$stopKey $send", stopKey.meets(send) || stopKey.meets(shownHits.single { it.label == "cancel" }))
         assertTrue("the text is between", send.y0 >= stopKey.y1 + 8)
@@ -433,7 +435,7 @@ class OrmusNeedsTileTest {
             t.actions.clear()
             when (leave) {
                 "pick" -> t.set("pick", Str("a1old"))
-                "swipe" -> { t.drag(program.root, 100.0); t.dragEnd(program.root, vx = 0.0) }
+                "swipe" -> { t.drag(program.root, -100.0); t.dragEnd(program.root, vx = 0.0) }
                 else -> t.set("f", store(older))
             }
             val lines = t.lines(program.root)

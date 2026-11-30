@@ -443,7 +443,7 @@ class OrmusDecisionsTileTest {
                     val model = LayoutModel(t, program, scale)
                     val show = model.hits(width).single { it.label.startsWith("show") }
                     t.tap(program.root, show.label)
-                    val live = model.hits(width).filter { !it.label.startsWith("show") && !it.label.startsWith("next") }
+                    val live = model.hits(width).filter { !it.label.startsWith("show") && !it.label.startsWith("next") && it.label != "🎤 speak" }
                     assertEquals("$where: every choice is a live key now", labels.size, live.size)
                     assertTrue("$where: a second tap of a double tap would land on ${live.filter { it.meets(show) }}", live.none { it.meets(show) })
                 }
@@ -606,7 +606,7 @@ class OrmusDecisionsTileTest {
                     t.tap(program.root, show.label)
                     t.clock = 1.0
                     val after = model.hits(width)
-                    val live = after.filter { !it.label.startsWith("show") && !it.label.startsWith("next") }
+                    val live = after.filter { !it.label.startsWith("show") && !it.label.startsWith("next") && it.label != "🎤 speak" }
                     assertEquals("$where: every choice is a live key now", labels.size, live.size)
                     assertTrue("$where: a second tap would land on ${live.filter { it.meets(show) }}", live.none { it.meets(show) })
                     assertEquals("$where: the next key did not move when the keys went live", nextBefore, after.single { it.label == "next" })

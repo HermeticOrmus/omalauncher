@@ -8,6 +8,15 @@ Dates are when the build was uploaded to Play.
 
 What this fork adds to the release below it; none of it is in the Play build.
 
+- A speak row on the decisions, comms and needs-you cards (Ormus, 2026-11-30: "add another option for all cards where I
+  can speak into it"): one tap on "speak" starts the launcher's own dictation, one tap stops it, and the whole text shows
+  (lines joined with one space) with a send key and a cancel key. Nothing goes by dictation: only his tap on send, 0.7 s
+  or more after the stop tap, sends it, for the card it was spoken on; another card on screen drops the words and cancels
+  the dictation. Decisions send {src, id, sig, text} to sg's decide tool (ormus-feeds PR #44), needs-you posts
+  {text, via: "launcher"} to the card's answer URL (the one exception to Mercurio answering agents), comms puts the words
+  in the chat's draft and a send key under the field sends it as the field does. The launcher's dictation no longer
+  asks sg's voice for `style=verbatim`: like Mercurio's voice key it sends no style and the server picks its own.
+
 - A tall decisions tile (700 dp or more: a whole page on Saturn) shows, above the card, when the last digest went (or
   that its upload failed, in red) and the first three open asks with their rank, one line each. A tap on one of them
   puts it on the card, not armed: its keys still wait for the show tap. Every box keeps its height whatever the list and
