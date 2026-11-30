@@ -1004,4 +1004,275 @@ class OrmusDecisionsTileTest {
         val ok = tile(feed(first, digests = events(300 to true)), height = tallTile)
         assertNotEquals("a failure stands out", t.colorOfText(program.root, line(events(300 to false)).single()), ok.colorOfText(program.root, line(events(300 to true)).single()))
     }
+
+    // The speak row (Ormus, 2026-11-30: "add another option for all cards where I can speak into it"): a key that starts
+    // the launcher's own dictation for the ask on screen, the whole text shown, and a send key that only his tap works.
+    // sg's decide tool takes {src, id, sig, text} (ormus-feeds PR #44) and answers as for a choice.
+    private val mic = "🎤 speak"
+    private val stop = "⏹ stop"
+
+    /** He taps the mic, speaks, taps stop at [stopAt] and sg's voice answers with [said]: what the launcher does, step by step. */
+    private fun speakTo(
+        t: TileHost,
+        said: String,
+        stopAt: Double = 5.0,
+    ) {
+        t.clock = stopAt - 2.0
+        t.tap(program.root, mic)
+        t.hear("voice", listening = true, text = "so far")
+        t.clock = stopAt
+        t.tap(program.root, stop)
+        t.hear("voice", busy = true)
+        t.dictated("voice", said)
+    }
+
+    private fun sends(t: TileHost) = t.actions.filter { it.startsWith("run") }
+
+    @Test fun anAskWithASigOffersTheSpeakKeyAndOneWithoutDoesNot() {
+        val t = tile(feed(first))
+        assertTrue("${t.lines(program.root)}", t.hasKey(program.root, mic))
+        val unsigned = tile(feed(ask("d9", "No sig?", "")), pick = "TMS|d9||0")
+        assertFalse("an ask the tool would refuse has no speak key: ${unsigned.lines(program.root)}", unsigned.hasKey(program.root, mic))
+        // Also before the show tap: his tap on send after reading the words is the confirmation.
+        assertTrue(tile(feed(first), armed = null).hasKey(program.root, mic))
+    }
+
+    @Test fun theMicKeyStartsTheDictationAndTheSameKeyStopsIt() {
+        val t = tile(feed(first))
+        assertEquals(listOf("speech start"), t.tap(program.root, mic))
+        t.hear("voice", listening = true, text = "ship the led")
+        val lines = t.lines(program.root)
+        assertTrue("the key reads stop while it listens: $lines", stop in lines && mic !in lines)
+        assertTrue("the live text shows under it, muted: $lines", "ship the led" in lines)
+        assertEquals(t.colorOfText(program.root, "TMS"), t.colorOfText(program.root, "ship the led"))
+        t.clock = 5.0
+        assertEquals(listOf("speech stop"), t.tap(program.root, stop))
+    }
+
+    @Test fun theWholeFinalTextShowsJoinedByOneSpaceAndTrimmedThenSendAndCancel() {
+        val t = tile(feed(first))
+        speakTo(t, "  ship it\n\n  tonight \n")
+        val lines = t.lines(program.root)
+        assertTrue("one line, joined and trimmed: $lines", "ship it tonight" in lines)
+        assertTrue("$lines", t.hasKey(program.root, "send") && t.hasKey(program.root, "cancel"))
+        assertTrue("nothing went by the dictation itself: ${t.actions}", sends(t).isEmpty())
+    }
+
+    @Test fun theSendKeyRunsTheDecideToolWithSrcIdSigAndTheShownText() {
+        val t = tile(feed(first))
+        speakTo(t, "ship it\ntonight")
+        t.clock = 6.0
+        val sent = t.tap(program.root, "send").single()
+        assertTrue(sent, sent.contains("sg projects/ormus-feeds/bin/decide -"))
+        assertTrue("stdin is exactly {src, id, sig, text}: $sent", sent.contains("""'{"src":"TMS","id":"d1","sig":"aaaaaaaaaaaa","text":"ship it tonight"}'"""))
+        assertEquals("one send at a time, and it is this ask's", keyFirst, t.text("busy"))
+        assertTrue("the key shows it is on its way: ${t.lines(program.root)}", "…" in t.lines(program.root))
+        assertTrue("a second tap sends nothing", sends(t).size == 1 && t.tap(program.root, "…").none { it.startsWith("run") })
+        assertTrue("and no choice goes meanwhile", t.tap(program.root, "2 drop").none { it.startsWith("run") })
+    }
+
+    @Test fun aSendKeyTappedWithinSevenTenthsOfASecondOfTheStopTapDoesNothing() {
+        val t = tile(feed(first))
+        speakTo(t, "ship it", stopAt = 5.0)
+        t.clock = 5.5
+        assertTrue("0.5 s", t.tap(program.root, "send").none { it.startsWith("run") })
+        t.clock = 5.8
+        assertEquals("0.7 s: it sends", 1, t.tap(program.root, "send").count { it.startsWith("run") })
+        // A clock that restarted (the tile drawn anew) is read as a fresh stop: the key waits again.
+        val u = tile(feed(first))
+        speakTo(u, "ship it", stopAt = 500.0)
+        u.clock = 3.0
+        assertTrue("a restarted clock", u.tap(program.root, "send").none { it.startsWith("run") })
+    }
+
+    @Test fun theSendKeyNeverSitsWhereTheStopKeyWasAndTheTextIsBetween() {
+        val t = tile(feed(first))
+        t.tap(program.root, mic)
+        t.hear("voice", listening = true)
+        for ((width, scale) in listOf(324 to 1.0, 376 to 1.3)) {
+            val stopKey = LayoutModel(t, program, scale).hits(width).single { it.label == stop }
+            val u = tile(feed(first))
+            speakTo(u, "ship it")
+            val hits = LayoutModel(u, program, scale).hits(width)
+            val send = hits.single { it.label == "send" }
+            assertFalse("width $width, scale $scale: $stopKey $send", stopKey.meets(send))
+            assertTrue("the shown text is between: $stopKey $send", send.y0 >= stopKey.y1 + 8)
+            assertFalse("nor the cancel key", stopKey.meets(hits.single { it.label == "cancel" }))
+            assertEquals("the mic key is where the stop key was", stopKey.copy(label = mic), hits.single { it.label == mic })
+        }
+    }
+
+    @Test fun nothingAboveTheSpeakRowMovesInAnyOfItsStates() {
+        val above = setOf("1 keep", "2 drop", "next")
+        val t = tile(feed(first, second))
+        val idle = LayoutModel(t, program).hits(324)
+        assertEquals(3, idle.count { it.label in above })
+        t.tap(program.root, mic)
+        t.hear("voice", listening = true, text = "a long live text ".repeat(6))
+        val listening = LayoutModel(t, program).hits(324)
+        t.clock = 5.0
+        t.tap(program.root, stop)
+        t.hear("voice", busy = true)
+        t.dictated("voice", "ship it tonight, and say why ".repeat(5))
+        val shown = LayoutModel(t, program).hits(324)
+        t.clock = 6.0
+        t.tap(program.root, "send")
+        val sending = LayoutModel(t, program).hits(324)
+        t.fire("reply", answer("""{"ok": false, "r": "refused", "why": "no"}""", n = (t.let("sentMark") as Num).v.toInt()))
+        val told = LayoutModel(t, program).hits(324)
+        for ((name, hits) in mapOf("listening" to listening, "text shown" to shown, "sending" to sending, "the answer back" to told)) {
+            assertEquals("$name: the keys above the speak row moved", idle.filter { it.label in above }, hits.filter { it.label in above })
+        }
+        assertEquals("the speak key stays where it was in every state", idle.single { it.label == mic }.copy(label = ""), listening.single { it.label == stop }.copy(label = ""))
+        assertEquals("while he reads how it went the send key stays put", shown.single { it.label == "send" }, told.single { it.label == "send" })
+    }
+
+    @Test fun aDictationBelongsToItsAskAndAnotherCardOnScreenDropsTheTextAndCancelsIt() {
+        for (leave in listOf("next", "swipe", "feed")) {
+            val t = tile(feed(first, second))
+            speakTo(t, "ship it")
+            assertEquals(keyFirst, t.text("voiceFor"))
+            t.actions.clear()
+            when (leave) {
+                "next" -> t.tap(program.root, "next")
+                "swipe" -> { t.drag(program.root, -100.0); t.dragEnd(program.root, vx = 0.0) }
+                else -> t.set("f", feed(second))
+            }
+            val lines = t.lines(program.root)
+            assertFalse("$leave: the words stay with the ask they were spoken on: $lines", "ship it" in lines || t.hasKey(program.root, "send"))
+            assertTrue("$leave: the dictation is cancelled: ${t.actions}", "speech cancel" in t.actions)
+            assertEquals("", t.text("voiceFor"))
+        }
+        // Back on the first ask, nothing of it is left.
+        val t = tile(feed(first, second))
+        speakTo(t, "ship it")
+        t.tap(program.root, "next")
+        t.set("pick", Str(keyFirst))
+        assertFalse(t.hasKey(program.root, "send"))
+    }
+
+    @Test fun aSendDrawnForOneAskNeverGoesForAnotherOneAFeedReadPutInItsPlace() {
+        val t = tile(feed(first, second))
+        speakTo(t, "ship it")
+        t.clock = 6.0
+        val send = t.drawnNow(program.root, "send")
+        t.set("f", feed(second))
+        assertTrue("it did not send for the ask that is on screen now: ${send()}", sends(t).isEmpty())
+        // The same when the ask only got a new sig.
+        val u = tile(feed(first))
+        speakTo(u, "ship it")
+        u.clock = 6.0
+        val send2 = u.drawnNow(program.root, "send")
+        u.set("f", feed(ask("d1", "Ship the ledger first, now with the audit?", "cccccccccccc", recommended = 2)))
+        assertTrue("${send2()}", sends(u).isEmpty())
+    }
+
+    @Test fun aFinalTextThatComesForAnotherAskIsDroppedAndNothingSendsByATrigger() {
+        val t = tile(feed(first, second))
+        t.tap(program.root, mic)
+        t.hear("voice", listening = true)
+        t.tap(program.root, "next")
+        t.clock = 5.0
+        t.dictated("voice", "late words")
+        assertFalse("${t.lines(program.root)}", "late words" in t.lines(program.root))
+        assertEquals("", t.text("spoken"))
+        // A final text with no dictation started from a key (voiceFor empty) shows nowhere either.
+        val u = tile(feed(first))
+        u.dictated("voice", "words from nowhere")
+        assertFalse("${u.lines(program.root)}", "words from nowhere" in u.lines(program.root))
+        assertTrue("${u.actions}", sends(u).isEmpty())
+    }
+
+    @Test fun cancelDropsTheTextAndASecondDictationReplacesIt() {
+        val t = tile(feed(first))
+        speakTo(t, "ship it")
+        assertEquals(listOf("speech cancel"), t.tap(program.root, "cancel"))
+        assertEquals("", t.text("spoken"))
+        assertFalse(t.hasKey(program.root, "send"))
+        speakTo(t, "first take", stopAt = 9.0)
+        t.clock = 20.0
+        t.tap(program.root, mic)
+        assertFalse("a new take clears the old text: ${t.lines(program.root)}", "first take" in t.lines(program.root))
+    }
+
+    @Test fun aTextTheToolWouldRefuseIsShownWithTheReasonAndHasNoSendKey() {
+        val reason = "this text cannot be sent: say it again, or answer in the terminal"
+        for (bad in listOf("a".repeat(501), "/clear", "-rf everything", "ends with a slash \\", "right to left \u202e")) {
+            val t = tile(feed(first))
+            speakTo(t, bad)
+            val lines = t.lines(program.root)
+            assertTrue("${bad.take(20)}: $lines", reason in lines)
+            assertFalse("${bad.take(20)}: no send key", t.hasKey(program.root, "send"))
+            assertTrue("${bad.take(20)}: but he can still cancel it", t.hasKey(program.root, "cancel"))
+            t.clock = 6.0
+            assertTrue(sends(t).isEmpty())
+        }
+        val edge = tile(feed(first))
+        speakTo(edge, "a".repeat(500))
+        assertTrue("500 characters go", edge.hasKey(program.root, "send"))
+        val empty = tile(feed(first))
+        speakTo(empty, " \n ")
+        assertFalse("nothing heard, nothing to send: ${empty.lines(program.root)}", empty.hasKey(program.root, "send"))
+    }
+
+    @Test fun eachAnswerOfTheToolReadsAsForAChoiceAndASentTextClosesTheAsk() {
+        for ((outcome, line) in mapOf("sent" to "sent", "changed" to "it changed: the new one is next", "gone" to "already answered or closed", "held" to "held: answer it in the terminal")) {
+            val t = tile(feed(first, second))
+            speakTo(t, "ship it")
+            t.clock = 6.0
+            t.tap(program.root, "send")
+            val ok = outcome == "sent"
+            t.fire("reply", answer("""{"ok": $ok, "r": "$outcome"}""", n = (t.let("sentMark") as Num).v.toInt()))
+            val lines = t.lines(program.root)
+            assertTrue("$outcome: $lines", line in lines)
+            assertTrue("$outcome: the ask leaves and the next shows: $lines", "Ship the ledger first?" !in lines && "Which host runs the replay?" in lines)
+            assertEquals("$outcome: the words leave with it", "", t.text("spoken"))
+        }
+        for ((outcome, line) in mapOf("refused" to "refused: not yours", "failed" to "did not go through: tool crashed")) {
+            val t = tile(feed(first, second))
+            speakTo(t, "ship it")
+            t.clock = 6.0
+            t.tap(program.root, "send")
+            t.fire("reply", answer("""{"ok": false, "r": "$outcome", "why": "${if (outcome == "refused") "not yours" else "tool crashed"}"}""", n = (t.let("sentMark") as Num).v.toInt()))
+            val lines = t.lines(program.root)
+            assertTrue("$outcome: one line says so: $lines", line in lines)
+            assertTrue("$outcome: the ask and his words stay, the send key is live again: $lines", "Ship the ledger first?" in lines && t.hasKey(program.root, "send"))
+        }
+    }
+
+    @Test fun noDrawingOfTheSpeakRowReadsTime() {
+        for (name in listOf("idle", "listening", "text", "sending")) {
+            val t = tile(feed(first))
+            when (name) {
+                "listening" -> { t.tap(program.root, mic); t.hear("voice", listening = true, text = "so") }
+                "text" -> speakTo(t, "ship it")
+                "sending" -> { speakTo(t, "ship it"); t.clock = 6.0; t.tap(program.root, "send") }
+            }
+            t.timeReads = 0
+            t.drawEverything(program.root)
+            t.lines(program.root)
+            assertEquals("$name: drawing read time", 0, t.timeReads)
+        }
+    }
+
+    @Test fun aMicWithNothingToListenWithOrASendInFlightStartsNothing() {
+        val off = tile(feed(first))
+        off.hear("voice", available = false)
+        assertTrue("${off.lines(program.root)}", "no mic" in off.lines(program.root))
+        assertTrue("${off.tap(program.root, "no mic")}", off.tap(program.root, "no mic").none { it.startsWith("speech") })
+        val t = tile(feed(first))
+        t.clock = 1.0
+        t.tap(program.root, "2 drop")
+        assertTrue("a choice is on its way: the mic waits", t.tap(program.root, mic).none { it.startsWith("speech") })
+        val u = tile(feed(first))
+        u.tap(program.root, mic)
+        u.hear("voice", listening = true)
+        u.clock = 5.0
+        u.tap(program.root, stop)
+        u.hear("voice", busy = true)
+        assertTrue("sg is working on the take: a second tap on the key does not start another", u.tap(program.root, "…").none { it.startsWith("speech") })
+        u.hear("voice")
+        u.clock = 5.3
+        assertTrue("a double tap on stop must not start a new take", u.tap(program.root, mic).none { it.startsWith("speech") })
+    }
 }

@@ -138,6 +138,47 @@ internal class TileHost(
         actions += "run $command"
     }
 
+    /** A `post(...)` in a handler, as "post <url> <body as JSON>"; the answer is the test's to write into the slot. */
+    override fun post(
+        url: String,
+        body: Value,
+        headers: Map<String, String>,
+        slot: Int?,
+        method: String,
+        pin: String?,
+    ) {
+        actions += "post $url ${Json.write(body, 10_000)}"
+    }
+
+    private fun jsonText(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\""
+
+    /**
+     * What a `source [source] = android.speech` reads now: {available, listening, text, final, busy, error}. `text` is
+     * what has been heard so far and `final` all of it once the dictation ended (the engine's own fields; the Ormus
+     * build's voice keeps `text` empty and says `busy` while sg works on the take).
+     */
+    fun hear(
+        source: String,
+        listening: Boolean = false,
+        text: String = "",
+        final: String = "",
+        busy: Boolean = false,
+        error: String? = null,
+        available: Boolean = true,
+    ) = write(
+        slot(source),
+        Json.parse("""{"available": $available, "listening": $listening, "text": ${jsonText(text)}, "final": ${jsonText(final)}, "busy": $busy, "error": ${error?.let { jsonText(it) } ?: "null"}}"""),
+    )
+
+    /** A dictation ends with [text]: the source reads it as `final`, and every `on <source>.final` trigger runs with it, as the engine runs them. */
+    fun dictated(
+        source: String,
+        text: String,
+    ) {
+        hear(source, final = text)
+        program.triggers.filter { it.kind == TriggerKind.ON && it.dictation }.forEach { it.action.run(Env.root(this), listOf(Str(text), Str(""))) }
+    }
+
     /** Runs every element's onTap in the env it renders in, in order; the actions they asked for. */
     fun tapAll(nodes: List<WNode>): List<String> {
         settle()

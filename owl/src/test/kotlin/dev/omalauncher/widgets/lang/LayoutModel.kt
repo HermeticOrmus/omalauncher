@@ -178,6 +178,12 @@ internal class LayoutModel(
                 cw = inner
                 ch = tall
             }
+            // A field: its `lines` of text and the padding the renderer gives a field (a model, like the rest).
+            "Input" -> {
+                val fs = (num(c, "fontSize") ?: 15.0) * fontScale
+                cw = inner
+                ch = (num(c, "lines") ?: 1.0) * lineHeight * fs + 24
+            }
             else -> {
                 var wide = 0.0
                 var tall = 0.0
@@ -203,11 +209,12 @@ internal class LayoutModel(
     fun hits(
         width: Int,
         height: Double? = null,
+        nodes: List<WNode> = program.root,
     ): List<Hit> {
         val out = ArrayList<Hit>()
         cuts.clear()
         hidden.clear()
-        val top = ArrayList<Child>().also { expand(program.root, Env.root(host), null, it) }
+        val top = ArrayList<Child>().also { expand(nodes, Env.root(host), null, it) }
         host.budget.run {
             var y = 0.0
             for (c in top) y += place(c, 0.0, y, width.toDouble(), if (height == null) inf else max(0.0, height - y), out)[1] + 8

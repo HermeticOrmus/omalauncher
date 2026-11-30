@@ -237,4 +237,190 @@ class OrmusCommsScreenTest {
         val t = pinned(chat(""", "send": true""").replace(replies, """[{"n": 1, "label": "Dale 👍"}, {"n": 2, "label": "😂"}]"""))
         assertTrue(t.lines(screen).toString(), t.hasKey(screen, "1 Dale 👍") && t.hasKey(screen, "2 😂"))
     }
+
+    // The speak row of the screen's card (Ormus, 2026-11-30: "add another option for all cards where I can speak into it"):
+    // a key that dictates into the card's draft, so the words show in the field and he may edit them, and a send key under
+    // the field that sends the draft as the field's own send does. These words go to a person: only his tap sends them.
+    private val mic = "🎤 speak"
+    private val stop = "⏹ stop"
+
+    private fun speaking(row: String = chat()) = TileHost(program, feed(row), runWhen = true).also { it.set("pick", Str(card)) }
+
+    private fun speakTo(
+        t: TileHost,
+        said: String,
+        stopAt: Double = 5.0,
+    ) {
+        t.clock = stopAt - 2.0
+        t.tap(screen, mic)
+        t.hear("voice", listening = true, text = "so far")
+        t.clock = stopAt
+        t.tap(screen, stop)
+        t.hear("voice", busy = true)
+        t.dictated("voice", said)
+    }
+
+    private fun runs(t: TileHost) = t.actions.filter { it.startsWith("run") }
+
+    @Test fun theSpeakRowIsOnTheScreensCardWhereTheFieldIsAndNowhereElse() {
+        val t = speaking()
+        assertTrue("${t.lines(screen)}", t.hasKey(screen, mic) && t.hasKey(screen, "send"))
+        assertFalse("not on the tile's card", t.hasKey(program.root, mic))
+        for ((why, u) in listOf(
+            "no send" to speaking(chat(""", "context": $context""")),
+            "replied" to speaking(chat(""", "send": true, "react": ["👍"], "replied": 2""")),
+            "not pinned" to TileHost(program, feed(chat()), runWhen = true),
+        )) assertFalse(why, u.hasKey(screen, mic))
+    }
+
+    @Test fun theMicKeyStartsAndStopsAndTheSpokenWordsFillTheCardsDraftSentByNothing() {
+        val t = speaking()
+        assertEquals(listOf("speech start"), t.tap(screen, mic))
+        t.hear("voice", listening = true, text = "mañana a las")
+        assertTrue("${t.lines(screen)}", stop in t.lines(screen) && "mañana a las" in t.lines(screen))
+        t.clock = 5.0
+        assertEquals(listOf("speech stop"), t.tap(screen, stop))
+        t.hear("voice", busy = true)
+        t.dictated("voice", "  mañana\n a las 3 \n")
+        assertEquals("joined with one space and trimmed", "mañana a las 3", t.text("draft"))
+        assertEquals("the draft of this chat", "aaaaaaaaaaaa", t.text("draftFor"))
+        assertTrue("nothing went: ${t.actions}", runs(t).isEmpty())
+    }
+
+    @Test fun theSendKeyUnderTheFieldSendsTheDraftAsTheFieldsOwnSendDoes() {
+        val t = speaking()
+        speakTo(t, "mañana a las 3")
+        t.clock = 6.0
+        val sent = t.tap(screen, "send").single()
+        assertTrue("the JSON is {k, text, sig}: $sent", sent.contains("""'{"k":"aaaaaaaaaaaa","text":"mañana a las 3","sig":"3f9a1c2b"}'"""))
+        assertEquals(Num(20.0), t.let("busyN"))
+        assertEquals(card, t.text("busy"))
+        assertTrue("one at a time: ${t.lines(screen)}", t.tap(screen, "…").isEmpty() && t.tap(screen, "👍").isEmpty())
+        t.fire("sent", Str("""{"n": ${t.mark()}, "r": {"ok": true, "outcome": "sent"}}"""))
+        assertEquals("a text that went leaves the field", "", t.text("draft"))
+        assertEquals("and the dictation", "", t.text("voiceFor"))
+    }
+
+    @Test fun aSendKeyTappedWithinSevenTenthsOfASecondOfTheStopTapOrWithAnEmptyFieldSendsNothing() {
+        val t = speaking()
+        speakTo(t, "mañana", stopAt = 5.0)
+        t.clock = 5.4
+        assertTrue("0.4 s", t.tap(screen, "send").isEmpty())
+        t.clock = 5.8
+        assertEquals(1, t.tap(screen, "send").count { it.startsWith("run") })
+        val empty = speaking()
+        empty.clock = 50.0
+        assertTrue("an empty field: ${empty.tap(screen, "send")}", empty.tap(screen, "send").isEmpty())
+        val blank = speaking()
+        blank.change(screen, "write to Ana", "   ")
+        blank.clock = 50.0
+        assertTrue("only spaces: ${blank.tap(screen, "send")}", blank.tap(screen, "send").isEmpty())
+    }
+
+    @Test fun spokenWordsAreAddedAfterTypedOnesAndANewTakeReplacesTheLastTakeOnly() {
+        val t = speaking()
+        t.change(screen, "write to Ana", "typed words")
+        speakTo(t, "first take")
+        assertEquals("typed words first take", t.text("draft"))
+        speakTo(t, "second take", stopAt = 12.0)
+        assertEquals("a new take replaces the last take, not what he typed", "typed words second take", t.text("draft"))
+        // After he edited the draft, the next take is added to what he made.
+        t.change(screen, "write to Ana", "typed words second take, edited")
+        speakTo(t, "third", stopAt = 20.0)
+        assertEquals("typed words second take, edited third", t.text("draft"))
+    }
+
+    @Test fun aDictationBelongsToItsChatAndAnotherCardOnScreenCancelsItAndTakesAwayTheWordsSpokenOnly() {
+        val yara = "bbbbbbbbbbbb|are you there?"
+        val t = TileHost(program, two(), runWhen = true).also { it.set("pick", Str(card)) }
+        t.change(screen, "write to Xena", "typed first")
+        speakTo(t, "and spoken")
+        assertEquals("typed first and spoken", t.text("draft"))
+        t.actions.clear()
+        t.set("pick", Str(yara))
+        assertTrue("the dictation is cancelled: ${t.actions}", "speech cancel" in t.actions)
+        assertEquals("the spoken words leave and his typed ones stay in their chat", "typed first", t.text("draft"))
+        assertEquals("", t.text("voiceFor"))
+        assertTrue("Yara's field starts empty, with no send for Xena's words: ${t.lines(screen)}", runs(t).isEmpty())
+        // A take cut off by a card change and a final text that comes late: nothing lands anywhere.
+        val u = TileHost(program, two(), runWhen = true).also { it.set("pick", Str(card)) }
+        u.tap(screen, mic)
+        u.hear("voice", listening = true)
+        u.set("pick", Str(yara))
+        u.dictated("voice", "late words")
+        assertEquals("", u.text("draft"))
+        assertEquals("", u.text("draftFor"))
+    }
+
+    @Test fun aSendDrawnForOneChatNeverGoesForAnotherOneAFeedReadPutInItsPlace() {
+        val t = TileHost(program, two(), runWhen = true).also { it.set("pick", Str(card)) }
+        speakTo(t, "for Xena")
+        t.clock = 6.0
+        val send = t.drawnNow(screen, "send")
+        t.set("pick", Str("bbbbbbbbbbbb|are you there?"))
+        assertTrue("${send()}", send().none { it.startsWith("run") })
+    }
+
+    @Test fun theSendKeyIsNotWhereTheStopKeyWasAndNothingAboveOrBetweenMovesInAnyState() {
+        for ((width, scale) in listOf(324 to 1.0, 376 to 1.3)) {
+            fun hits(t: TileHost) = LayoutModel(t, program, scale).hits(width, nodes = screen)
+            val idle = speaking()
+            val idleHits = hits(idle)
+            val listening = speaking().also { it.tap(screen, mic); it.hear("voice", listening = true, text = "a long live text ".repeat(6)) }
+            val listeningHits = hits(listening)
+            val shown = speaking().also { speakTo(it, "mañana a las 3 y ".repeat(8)) }
+            val shownHits = hits(shown)
+            shown.clock = 6.0
+            shown.tap(screen, "send")
+            val sendingHits = hits(shown)
+            shown.fire("sent", Str("""{"n": ${shown.mark()}, "r": {"ok": false, "outcome": "not confirmed"}}"""))
+            val toldHits = hits(shown)
+            // The speak row's own keys: the mic (or stop, or its busy dots) is the highest of them, the send key the lowest.
+            val own = setOf(mic, stop, "…", "no mic")
+            fun micOf(h: List<LayoutModel.Hit>) = h.filter { it.label in own }.minByOrNull { it.y0 }!!
+            fun sendOf(h: List<LayoutModel.Hit>) = h.filter { it.label == "send" || it.label == "…" }.maxByOrNull { it.y0 }!!
+            fun rest(h: List<LayoutModel.Hit>) = h.filter { it.label !in own && it.label != "send" }
+            val stopKey = micOf(listeningHits)
+            assertEquals(stop, stopKey.label)
+            val send = sendOf(shownHits)
+            assertEquals("send", send.label)
+            assertFalse("width $width: $stopKey $send", stopKey.meets(send))
+            assertTrue("the field is between: $stopKey $send", send.y0 >= stopKey.y1 + 59)
+            for ((name, h) in mapOf("listening" to listeningHits, "text shown" to shownHits, "sending" to sendingHits, "the answer back" to toldHits)) {
+                assertEquals("width $width, $name: a key moved", rest(idleHits), rest(h))
+                assertEquals("width $width, $name: the mic key moved", micOf(idleHits).copy(label = ""), micOf(h).copy(label = ""))
+                assertEquals("width $width, $name: the send key moved", sendOf(idleHits).copy(label = ""), sendOf(h).copy(label = ""))
+            }
+        }
+    }
+
+    @Test fun noDrawingOfTheSpeakRowReadsTime() {
+        for (name in listOf("idle", "listening", "text", "sending")) {
+            val t = speaking()
+            when (name) {
+                "listening" -> { t.tap(screen, mic); t.hear("voice", listening = true, text = "so") }
+                "text" -> speakTo(t, "mañana")
+                "sending" -> { speakTo(t, "mañana"); t.clock = 6.0; t.tap(screen, "send") }
+            }
+            t.timeReads = 0
+            t.drawEverything(screen)
+            t.lines(screen)
+            assertEquals("$name: drawing read time", 0, t.timeReads)
+        }
+    }
+
+    @Test fun aMicWithNothingToListenWithOrASendInFlightStartsNothing() {
+        val off = speaking()
+        off.hear("voice", available = false)
+        assertTrue("no mic" in off.lines(screen) && off.tap(screen, "no mic").none { it.startsWith("speech") })
+        val t = speaking()
+        t.clock = 3.0
+        t.tap(screen, "👍")
+        assertTrue("a send is on its way: the mic waits: ${t.actions}", t.tap(screen, mic).none { it.startsWith("speech") })
+        val u = speaking()
+        speakTo(u, "mañana")
+        u.hear("voice")
+        u.clock = 5.3
+        assertTrue("a double tap on stop must not start a new take", u.tap(screen, mic).none { it.startsWith("speech") })
+    }
 }
