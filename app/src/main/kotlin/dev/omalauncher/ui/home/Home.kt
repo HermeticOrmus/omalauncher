@@ -249,6 +249,17 @@ fun HomeScreen(
         arrange.drop()
         showPage = lastPage[screen] ?: homePage()
     }
+    // Omalauncher Ormus: another space is another set of pages, as another screen is. Edit mode ends there, as it does on a
+    // switch of screens: its tile is on a page this space does not show, so a tap outside it could not end it. A drag the
+    // change cuts short drops nothing.
+    var shownSpace by remember { mutableIntStateOf(state.space) }
+    LaunchedEffect(state.space) {
+        if (state.space == shownSpace) return@LaunchedEffect
+        shownSpace = state.space
+        state.editing = null
+        arrange.folder = null
+        arrange.drop()
+    }
     // The drawer pins apps to whichever page is showing (the left one of a pair); from a face, wherever it is, to page 1.
     // Pages appearing before the one showing don't move home off it, unless home was just sent to another page. At
     // start, pinned apps load before widgets, so page 1 may join after the faces and later pages: until widgets have

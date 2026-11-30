@@ -532,10 +532,12 @@ internal fun HomeGrid(
                                 edgeSide == 0 -> atEdgeSince = 0L
                                 atEdgeSince == 0L -> atEdgeSince = now
                                 now - atEdgeSince > PAGE_TURN_MS && !pagerNow.isScrollInProgress -> {
-                                    val next = pagerNow.currentPage + edgeSide
-                                    if (next in 0 until pagerNow.pageCount) {
+                                    // One pager for the check, the page and the turn: a space change in between makes another.
+                                    val turning = pagerNow
+                                    val next = turning.currentPage + edgeSide
+                                    if (next in 0 until turning.pageCount) {
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        scope.launch { pagerNow.animateScrollToPage(next) }
+                                        scope.launch { turning.animateScrollToPage(next) }
                                     }
                                     // Turning again takes a longer rest, so the page just reached can be looked at.
                                     atEdgeSince = now + PAGE_TURN_MS
