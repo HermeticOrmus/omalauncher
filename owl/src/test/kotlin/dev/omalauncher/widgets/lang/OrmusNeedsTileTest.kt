@@ -511,6 +511,26 @@ class OrmusNeedsTileTest {
         assertEquals("", t.text("spoken"))
     }
 
+    /** A card answered by an option key while the mic is on loses its speak key: the take ends with it. */
+    @Test fun anOptionAnsweredWhileItListensEndsTheTakeAsTheCardIsAnswered() {
+        val t = speakTile(newest)
+        t.tap(program.root, mic)
+        t.hear("voice", listening = true, text = "so far")
+        assertEquals(1, t.tap(program.root, "1 tile").count { it.startsWith("post") })
+        t.actions.clear()
+        t.fire("sent", Json.parse(ok))
+        assertTrue("the mic goes off with the card's keys: ${t.actions}", "speech cancel" in t.actions)
+        assertEquals("", t.text("voiceFor"))
+        val u = speakTile(newest)
+        u.tap(program.root, mic)
+        u.hear("voice", listening = true, text = "so far")
+        u.tap(program.root, "1 tile")
+        u.actions.clear()
+        u.fire("sent", Json.parse("""{"code": 409, "ok": false, "out": {"error": "this ask is answered"}, "err": ""}"""))
+        assertFalse("an answer that did not go keeps the take: ${u.actions}", "speech cancel" in u.actions)
+        assertEquals("c3new", u.text("voiceFor"))
+    }
+
     @Test fun aMicWithNothingToListenWithOrAnAnswerInFlightStartsNothing() {
         val off = speakTile(newest)
         off.hear("voice", available = false)

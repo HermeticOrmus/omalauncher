@@ -443,9 +443,12 @@ class OrmusDecisionsTileTest {
                     val model = LayoutModel(t, program, scale)
                     val show = model.hits(width).single { it.label.startsWith("show") }
                     t.tap(program.root, show.label)
-                    val live = model.hits(width).filter { !it.label.startsWith("show") && !it.label.startsWith("next") && it.label != "🎤 speak" }
+                    val hits = model.hits(width)
+                    val live = hits.filter { !it.label.startsWith("show") && !it.label.startsWith("next") && it.label != "🎤 speak" }
                     assertEquals("$where: every choice is a live key now", labels.size, live.size)
                     assertTrue("$where: a second tap of a double tap would land on ${live.filter { it.meets(show) }}", live.none { it.meets(show) })
+                    val speak = hits.single { it.label == "🎤 speak" }
+                    assertFalse("$where: nor on the speak key: $speak", speak.meets(show))
                 }
             }
         }
@@ -609,6 +612,8 @@ class OrmusDecisionsTileTest {
                     val live = after.filter { !it.label.startsWith("show") && !it.label.startsWith("next") && it.label != "🎤 speak" }
                     assertEquals("$where: every choice is a live key now", labels.size, live.size)
                     assertTrue("$where: a second tap would land on ${live.filter { it.meets(show) }}", live.none { it.meets(show) })
+                    val speak = after.single { it.label == "🎤 speak" }
+                    assertFalse("$where: nor on the speak key: $speak", speak.meets(show))
                     assertEquals("$where: the next key did not move when the keys went live", nextBefore, after.single { it.label == "next" })
                     t.tap(program.root, live.first().label)
                     assertEquals("$where: nor while one waits for sg", nextBefore, model.hits(width).single { it.label == "next" })
@@ -1246,6 +1251,51 @@ class OrmusDecisionsTileTest {
         val empty = tile(feed(first))
         speakTo(empty, " \n ")
         assertFalse("nothing heard, nothing to send: ${empty.lines(program.root)}", empty.hasKey(program.root, "send"))
+    }
+
+    /** An ask answered by a choice key while the mic is on leaves the screen with its speak key: the take ends with it. */
+    @Test fun aChoiceSentWhileItListensEndsTheTakeAsTheAskCloses() {
+        val t = tile(feed(first, second))
+        t.tap(program.root, mic)
+        t.hear("voice", listening = true, text = "so far")
+        // The choice key's send, as sentClosesTheAskAndTheNextOneShowsWithOnlyItsPickKey sets it.
+        t.set("sentFor", Str(keyFirst))
+        t.set("sentMark", Num(5.0))
+        t.set("busy", Str(keyFirst))
+        t.set("busyAt", Num(now))
+        t.actions.clear()
+        t.fire("reply", answer("""{"ok": true, "r": "sent"}"""))
+        assertTrue("the mic goes off with the ask: ${t.actions}", "speech cancel" in t.actions)
+        assertEquals("", t.text("voiceFor"))
+        // A choice that did not go keeps the ask, its speak key and the take.
+        val u = tile(feed(first, second))
+        u.tap(program.root, mic)
+        u.hear("voice", listening = true, text = "so far")
+        u.set("sentFor", Str(keyFirst))
+        u.set("sentMark", Num(5.0))
+        u.set("busy", Str(keyFirst))
+        u.set("busyAt", Num(now))
+        u.actions.clear()
+        u.fire("reply", answer("""{"ok": false, "r": "refused", "why": "not yours"}"""))
+        assertFalse("${u.actions}", "speech cancel" in u.actions)
+        assertEquals(keyFirst, u.text("voiceFor"))
+    }
+
+    /**
+     * sg's decide tool checks the bare text with its sendable rule as well as the whole line (ormus-feeds bin/decide:121):
+     * the line "Answer to d1: -x" passes the line check, the bare "-x" does not, and sg refuses it.
+     */
+    @Test fun aTextSgWouldRefuseByItselfHasNoSendKeyEvenBehindThePrefix() {
+        val reason = "this text cannot be sent: say it again, or answer in the terminal"
+        for (bad in listOf("-rf all of it", "! now", "# heading", "@claude ship", "? why")) {
+            val t = tile(feed(first))
+            speakTo(t, bad)
+            val lines = t.lines(program.root)
+            assertTrue("$bad: $lines", reason in lines)
+            assertFalse("$bad: no send key", t.hasKey(program.root, "send"))
+            t.clock = 6.0
+            assertTrue("$bad: ${t.tapAll(program.root)}", sends(t).isEmpty())
+        }
     }
 
     @Test fun eachAnswerOfTheToolReadsAsForAChoiceAndASentTextClosesTheAsk() {
