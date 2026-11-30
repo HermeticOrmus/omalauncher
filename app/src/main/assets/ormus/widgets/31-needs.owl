@@ -28,6 +28,11 @@ widget "needs" {
   on sent {
     if value != null && value.ok {
       haptic()
+      // The card is answered and its speak key goes: a take still on for it ends here (an option tapped while the mic
+      // was on). The mic cannot start while an answer is on its way, so a take here is this card's.
+      if voiceFor != "" {
+        speech("cancel")
+      }
       voiceFor = ""
       spoken = ""
     }
@@ -164,8 +169,8 @@ widget "needs" {
             padding: [8, 6]
             onTap: {
               voiceFor = ""
-                spoken = ""
-                speech("cancel")
+              spoken = ""
+              speech("cancel")
             }
           }
         }

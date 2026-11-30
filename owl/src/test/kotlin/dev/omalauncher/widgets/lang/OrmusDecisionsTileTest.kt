@@ -1238,12 +1238,16 @@ class OrmusDecisionsTileTest {
         speakTo(edge, "a".repeat(486))
         assertTrue("500 characters in all go", edge.hasKey(program.root, "send"))
         // The check is on the whole line sg types, "Answer to d1: " and the text: 14 + 486 = 500; one more is refused.
-        // A text that starts with a command character is fine behind the prefix, and the JSON still carries the bare text.
+        // sg checks the bare text as well (bin/decide:121), so a text that starts with a command character is refused
+        // even behind the prefix: shown with the reason, no send key. The JSON carries the bare text.
         val slash = tile(feed(first))
         speakTo(slash, "/clear it")
-        assertTrue("${slash.lines(program.root)}", "Answer to d1: /clear it" in slash.lines(program.root) && slash.hasKey(program.root, "send"))
-        slash.clock = 6.0
-        assertTrue(slash.tap(program.root, "send").single().contains(""""text":"/clear it"}'"""))
+        assertTrue("${slash.lines(program.root)}", "Answer to d1: /clear it" in slash.lines(program.root) && reason in slash.lines(program.root))
+        assertFalse(slash.hasKey(program.root, "send"))
+        val plain = tile(feed(first))
+        speakTo(plain, "clear it/")
+        plain.clock = 6.0
+        assertTrue(plain.tap(program.root, "send").single().contains(""""text":"clear it/"}'"""))
         // The voice service can start a text with a space: it is trimmed before it shows.
         val spaced = tile(feed(first))
         speakTo(spaced, " \n hello there")
@@ -1293,8 +1297,8 @@ class OrmusDecisionsTileTest {
             val lines = t.lines(program.root)
             assertTrue("$bad: $lines", reason in lines)
             assertFalse("$bad: no send key", t.hasKey(program.root, "send"))
-            t.clock = 6.0
-            assertTrue("$bad: ${t.tapAll(program.root)}", sends(t).isEmpty())
+            assertTrue("$bad: but he can still cancel it", t.hasKey(program.root, "cancel"))
+            assertTrue("$bad: ${t.actions}", sends(t).isEmpty())
         }
     }
 

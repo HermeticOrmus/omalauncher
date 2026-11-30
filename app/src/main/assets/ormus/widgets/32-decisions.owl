@@ -93,6 +93,10 @@ widget "decisions" {
       } else if r != null && r.ok {
         haptic()
         said = "sent"
+        // The ask leaves with its speak key: a take still on for it ends here (a choice tapped while the mic was on).
+        if voiceFor != "" {
+          speech("cancel")
+        }
         voiceFor = ""
         spoken = ""
         closed = take(flatten([[sentFor], closed]), 40)
@@ -336,10 +340,11 @@ widget "decisions" {
       let mine = voiceFor == k
       let shown = mine && spoken != ""
       // sg's decide tool types "Answer to <id>: <text>" and checks that whole line with its sendable rule (at most 500
-      // characters in all, replyBad): the card shows exactly that line, and the JSON carries the bare text, to which
-      // decide adds the prefix. `spoken` is trimmed, as the voice service can start a text with a space.
+      // characters in all, replyBad), and the bare text too (bin/decide:121): the card shows exactly that line, and the
+      // JSON carries the bare text, to which decide adds the prefix. `spoken` is trimmed, as the voice service can start
+      // a text with a space.
       let line = "Answer to ${c.id}: ${spoken}"
-      let bad = shown && (len(line) > 500 || match(line, replyBad) != null)
+      let bad = shown && (len(line) > 500 || match(line, replyBad) != null || match(spoken, replyBad) != null)
       VoiceKey {
         opacity: busy != "" || micBusy || micOff ? 0.45 : 1
         onTap: {
@@ -372,8 +377,8 @@ widget "decisions" {
             padding: [8, 6]
             onTap: {
               voiceFor = ""
-                spoken = ""
-                speech("cancel")
+              spoken = ""
+              speech("cancel")
             }
           }
         }
@@ -394,7 +399,7 @@ widget "decisions" {
                 if time < spokeAt {
                   spokeAt = time
                 }
-                if busy == "" && !listening && !micBusy && voiceFor == k2 && k2 == pick && k2 == cardKey && c.sig != null && c.sig != "" && spoken != "" && len("Answer to ${c.id}: ${spoken}") <= 500 && match("Answer to ${c.id}: ${spoken}", replyBad) == null && time - spokeAt >= 0.7 {
+                if busy == "" && !listening && !micBusy && voiceFor == k2 && k2 == pick && k2 == cardKey && c.sig != null && c.sig != "" && spoken != "" && len("Answer to ${c.id}: ${spoken}") <= 500 && match("Answer to ${c.id}: ${spoken}", replyBad) == null && match(spoken, replyBad) == null && time - spokeAt >= 0.7 {
                   busy = k2
                   busyN = 0
                   sentFor = k2
