@@ -4,7 +4,7 @@ widget "needs" {
   size: 6x4
   minSize: 4x3
 
-  meta { owl: 23; description: "The Needs you cards beside Mercurio: the questions Claude sessions wait on, newest first, one at a time. One numbered key per option answers the card in sg's store (marked via launcher); a card with several picks or more than four options opens the cards page instead. A speak key at the bottom of a picked card dictates with his own voice (the one exception to Mercurio answering agents, Ormus 2026-11-30): the whole text shows, and only his tap on send, at least 0.7 s after the stop tap, posts it as the card's answer for that card alone; cancel, or another card on screen, drops it. A tap on the card opens Mercurio; swipe for the next."; version: "1.0"; license: "MIT"; category: "productivity" }
+  meta { owl: 23; description: "The Needs you cards beside Mercurio: the questions Claude sessions wait on, newest first, one at a time. One numbered key per option answers the card in sg's store (marked via launcher); a card with several picks or more than four options opens the cards page instead. A speak key at the bottom of a picked card dictates with his own voice (the one exception to Mercurio answering agents, Ormus 2026-11-30): the whole text shows, and only his tap on send, at least 0.7 s after the stop tap and after the text shows, posts it as the card's answer for that card alone; cancel, or another card on screen, drops it. A tap on the card opens Mercurio; swipe for the next."; version: "1.0"; license: "MIT"; category: "productivity" }
 
   // The store itself (ormus-platform apps/needs-you on sg), not a feed copy: its web listener lets his phone alone
   // list and answer, so the question text never leaves that gate. The phone reads it over the tailnet.
@@ -59,7 +59,7 @@ widget "needs" {
   // Dictation (Ormus, 2026-11-30: "add another option for all cards where I can speak into it"). The launcher's own
   // `speech(...)`: one tap starts, one tap stops, sg's voice answers once with the whole text. `voiceFor` is the card the
   // mic key started it on, `spoken` the text shown for it (lines joined with one space, trimmed), `spokeAt` when (`time`)
-  // the stop key was tapped: the send key and the mic key do nothing for 0.7 s after it. The words belong to that card:
+  // the stop key was tapped or the text came: the send key and the mic key do nothing for 0.7 s after it. The words belong to that card:
   // any other card on screen drops them and cancels the dictation, and a late final text for another card is dropped.
   // Nothing is sent by the dictation or a trigger, only the send key's tap. `sentText` is whether the last send was a
   // text: its line shows under the speak row, so no key moves when it comes.

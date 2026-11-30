@@ -5,7 +5,7 @@ widget "comms-alqvimia" {
   // The folded card alone needs 230 dp of height: a 4x3 tile (about 190) cannot hold it.
   minSize: 6x4
 
-  meta { owl: 23; description: "The WhatsApp chats that wait on Ormus, one card at a time: who, their last line, how long ago, and his own quick replies as numbered keys that send through sg; a tap on the card opens its screen, with the messages before their last one, reactions and a field to write back; swipe for the next. Under it, the other chats that wait; the tile's screen lists every project's chats and the ones with no project, and its card shows the messages before their last one, reactions on it and a field to write back without opening WhatsApp. On the screen's card a speak key dictates with his own voice: the whole text shows under it, with a send key and a cancel key, and only his tap on send, at least 0.7 s after the stop tap, sends it to that chat as a text; the field keeps only what he typed. Another card on screen, or an answer that takes the card's keys away, drops the take and ends the dictation."; version: "1.2"; license: "MIT"; category: "productivity" }
+  meta { owl: 23; description: "The WhatsApp chats that wait on Ormus, one card at a time: who, their last line, how long ago, and his own quick replies as numbered keys that send through sg; a tap on the card opens its screen, with the messages before their last one, reactions and a field to write back; swipe for the next. Under it, the other chats that wait; the tile's screen lists every project's chats and the ones with no project, and its card shows the messages before their last one, reactions on it and a field to write back without opening WhatsApp. On the screen's card a speak key dictates with his own voice: the whole text shows under it, with a send key and a cancel key, and only his tap on send, at least 0.7 s after the text shows or anything moves its key, sends it to that chat as a text; the field keeps only what he typed. Another card on screen, or an answer that takes the card's keys away, drops the take and ends the dictation."; version: "1.2"; license: "MIT"; category: "productivity" }
 
   // Built on sg (ormus-feeds), where the chat registry, his reply texts and the Periskope key live. The phone only
   // reads the result over the tailnet and names a chat by `k` (the feed's short hash) and a reply by its number.
@@ -45,7 +45,8 @@ widget "comms-alqvimia" {
   // `voiceFor` is the card the mic key started it on, `spoken` the text shown for it (lines joined with one space,
   // trimmed), whole, under the key, with a send key and a cancel key under it. It never goes into the field: the field
   // shows 3 lines and scrolls, so words sent from it could be out of his view. A new take replaces the last one.
-  // `spokeAt` is when (`time`) the stop key was tapped: the send key and the mic key do nothing for 0.7 s after it.
+  // `spokeAt` is when (`time`) the stop key was tapped, the text came, or a line or the field moved the send key: the send
+  // key and the mic key do nothing for 0.7 s after it.
   // Another card on screen drops the take and cancels the dictation; a late final text for another card is dropped.
   // Nothing is sent by the dictation or a trigger, only the send key's tap.
   source voice = android.speech
@@ -92,6 +93,10 @@ widget "comms-alqvimia" {
       // spoken text (Speak), 20 a typed text (Write), 10 and up a reaction (React), 1 to 9 a quick reply (Reply).
       let who = busy != "" ? busy : sentFor
       let kind = busy != "" ? busyN : sentN
+      // A line about this send comes on the card: a take shown there waits 0.7 s before its send key works again.
+      if voiceFor != "" && voiceFor == who && spoken != "" {
+        spokeAt = time
+      }
       if reply != null && reply.ok && kind == 20 && draftFor != "" && startsWith(who, draftFor + "|") {
         draft = ""
       }
@@ -121,6 +126,9 @@ widget "comms-alqvimia" {
   // after half a minute the next tick of the clock frees the card and says to check the chat.
   on now {
     if busy != "" && now - busyAt >= 30 {
+      if voiceFor != "" && voiceFor == busy && spoken != "" {
+        spokeAt = time
+      }
       saidFor = busy
       busy = ""
       busyN = 0
@@ -422,8 +430,9 @@ widget "comms-alqvimia" {
           }
         }
       }
-      if said != "" && sentN == 21 && saidFor == cid && busy == "" && said != "sent" {
-        Text { text: said; fontSize: 13; color: red; maxLines: 2 }
+      // The line about the last send of this card, whatever was sent: under the row, so it moves none of its keys.
+      if said != "" && saidFor == cid && busy == "" && said != "sent" {
+        Text { text: said; fontSize: 13; color: saidQuiet ? muted : red; maxLines: 2 }
       }
     }
   }
@@ -445,6 +454,10 @@ widget "comms-alqvimia" {
           if pick == "${c.k}|${c.text ?? ""}" {
             draft = value
             draftFor = c.k
+          }
+          // The field grows as he types and moves the speak row under it: a take's send key waits 0.7 s after it.
+          if voiceFor == "${c.k}|${c.text ?? ""}" && spoken != "" {
+            spokeAt = time
           }
         }
         onSubmit: {
@@ -614,11 +627,13 @@ widget "comms-alqvimia" {
       if !compact && pinned && c.replied == null && !sentNow && len(replies) > 0 {
         OpenChat { c: c; word: "open in WhatsApp"; fill: width }
       }
-      if answered && !folded && !sentNow && sentN != 21 {
+      // The speak row last (see Speak): the card's keys above it never move as a take's text comes. While it is on the
+      // card, the line about any send shows under it, so no line comes above its send key either.
+      let speaks = !compact && pinned && c.replied == null && !sentNow && (c.send ?? false)
+      if answered && !folded && !sentNow && !speaks {
         Text { text: said; fontSize: 13; color: saidQuiet ? muted : red; maxLines: 2 }
       }
-      // The speak row last (see Speak): the card's keys above it never move as a take's text comes.
-      if !compact && pinned && c.replied == null && !sentNow && (c.send ?? false) {
+      if speaks {
         Speak { c: c }
       }
     }
