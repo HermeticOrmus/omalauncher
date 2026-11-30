@@ -429,6 +429,8 @@ internal fun HomeGrid(
         val current by rememberUpdatedState(Triple(slots, grid to wide, selected))
         // Read inside the gesture below, which outlives recomposition: a lock that comes and goes is seen there too.
         val lockedNow by rememberUpdatedState(locked)
+        // Omalauncher Ormus: each space has a pager of its own. The one this started with says nothing of the page shown now.
+        val pagerNow by rememberUpdatedState(pager)
 
         fun placedOn(
             page: Int,
@@ -529,11 +531,11 @@ internal fun HomeGrid(
                             when {
                                 edgeSide == 0 -> atEdgeSince = 0L
                                 atEdgeSince == 0L -> atEdgeSince = now
-                                now - atEdgeSince > PAGE_TURN_MS && !pager.isScrollInProgress -> {
-                                    val next = pager.currentPage + edgeSide
-                                    if (next in 0 until pager.pageCount) {
+                                now - atEdgeSince > PAGE_TURN_MS && !pagerNow.isScrollInProgress -> {
+                                    val next = pagerNow.currentPage + edgeSide
+                                    if (next in 0 until pagerNow.pageCount) {
                                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        scope.launch { pager.animateScrollToPage(next) }
+                                        scope.launch { pagerNow.animateScrollToPage(next) }
                                     }
                                     // Turning again takes a longer rest, so the page just reached can be looked at.
                                     atEdgeSince = now + PAGE_TURN_MS
@@ -542,7 +544,7 @@ internal fun HomeGrid(
                             val (slots, grids) = current
                             // Side by side, the finger picks the page; the drop preview works in its coordinates. Over the
                             // empty half beside a lone tile page nothing lands.
-                            val over = pagesAt(pager.targetPage, slots)
+                            val over = pagesAt(pagerNow.targetPage, slots)
                             val g = gridFor(over, grids)
                             val side = g.side(position)
                             val at = g.local(position, side)
@@ -633,7 +635,7 @@ internal fun HomeGrid(
                         // taken, so the press goes on to the tile that wants it.
                         if (lockedNow) return@awaitEachGesture
                         val (slots, grids, sel) = current
-                        val shown = pagesAt(pager.currentPage, slots)
+                        val shown = pagesAt(pagerNow.currentPage, slots)
                         val g = gridFor(shown, grids)
                         val side = g.side(start)
                         // The empty half beside a lone tile page is empty space.
