@@ -23,7 +23,8 @@ class OrmusDecisionsTileTest {
         review: Boolean = false,
         labels: List<String> = listOf("keep", "drop"),
         replies: List<String> = labels.map { "send $it" },
-    ) = """{"src": "TMS", "id": "$id", "question": "$question", "recommended": ${recommended ?: "null"}, "sig": "$sig",
+        rank: Int? = null,
+    ) = """{"src": "TMS", "id": "$id", "question": "$question", "recommended": ${recommended ?: "null"}, "rank": ${rank ?: "null"}, "sig": "$sig",
         "review": $review, "choices": [${labels.mapIndexed { i, l -> """{"n": ${i + 1}, "label": "$l", "reply": "${replies[i]}"}""" }.joinToString(",")}]}"""
 
     private fun feed(
@@ -31,7 +32,8 @@ class OrmusDecisionsTileTest {
         remarkable: String = "[]",
         generated: Double = now - 10,
         errors: Int = 0,
-    ) = Json.parse("""{"ok": true, "code": 200, "out": {"generated": ${generated.toLong()}, "errors": $errors, "remarkable": $remarkable, "asks": [${asks.joinToString(",")}]}}""")
+        digests: String = "[]",
+    ) = Json.parse("""{"ok": true, "code": 200, "out": {"generated": ${generated.toLong()}, "errors": $errors, "remarkable": $remarkable, "digests": $digests, "asks": [${asks.joinToString(",")}]}}""")
 
     private val first = ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", recommended = 2)
     private val second = ask("d2", "Which host runs the replay?", "bbbbbbbbbbbb", labels = listOf("sg", "Sun", "Mars"))
@@ -43,7 +45,8 @@ class OrmusDecisionsTileTest {
         pick: String? = keyFirst,
         armed: String? = pick,
         width: Int = 360,
-    ) = TileHost(program, f, width = width, now = now, runWhen = true).also {
+        height: Int? = null,
+    ) = TileHost(program, f, width = width, height = height, now = now, runWhen = true).also {
         if (pick != null) it.set("pick", Str(pick))
         if (armed != null) it.set("armed", Str(armed))
     }
@@ -863,5 +866,105 @@ class OrmusDecisionsTileTest {
         t.set("f", feed(first, ask("d2", "Which host runs the replay?", "dddddddddddd", labels = listOf("sg", "Sun", "Mars"))))
         assertEquals("the same ask, in its new version", "TMS|d2|dddddddddddd|0", t.text("pick"))
         assertTrue("it changed, so it needs a new show tap: ${t.lines(program.root)}", t.lines(program.root).any { it.startsWith("show") } && !t.hasKey(program.root, "1 sg"))
+    }
+
+    // The large tile, first on home (Ormus, 2026-11-30): the top three, the count and the last digest above the card.
+    private val tallTile = 560
+
+    private fun many(
+        n: Int,
+        word: String = "Question",
+    ) = Array(n) { i -> ask("m$i", "$word $i", "%012x".format(i + 1), rank = if (i == 0) 1 else null) }
+
+    private fun events(vararg e: Pair<Int, Boolean>) = """[{"src": "TMS", "events": [${e.joinToString { (ago, ok) -> """{"at": ${(now - ago).toLong()}, "ok": $ok}""" }}]}]"""
+
+    @Test fun aTallTileListsTheFirstThreeAsksAndASmallOneOnlyTheCard() {
+        val f = feed(*many(5))
+        val tall = tile(f, pick = null, height = tallTile).lines(program.root)
+        assertTrue("$tall", "5 wait on you" in tall && "rank 1" in tall)
+        assertEquals("the card and the list: $tall", 2, tall.count { it == "Question 0" })
+        assertTrue("$tall", "Question 1" in tall && "Question 2" in tall && "Question 3" !in tall)
+        for (height in listOf(null, 230)) {
+            val small = tile(f, pick = null, height = height).lines(program.root)
+            assertTrue("$height: $small", "Question 0" in small && "Question 1" !in small)
+        }
+    }
+
+    @Test fun aTapOnARowShowsThatAskNotArmedAndSendsNothing() {
+        val t = tile(feed(*many(4)), pick = null, height = tallTile)
+        t.tap(program.root, "show 1 · 2")
+        assertTrue("armed", t.text("armed") != "")
+        val did = t.tap(program.root, "Question 2")
+        assertTrue("$did", did.none { it.startsWith("run") })
+        assertEquals("TMS|m2|000000000003|0", t.text("pick"))
+        assertEquals("", t.text("armed"))
+        assertTrue("its own show key is there", t.hasKey(program.root, "show 1 · 2"))
+    }
+
+    @Test fun theCardAndItsKeysStayInPlaceWhateverTheListAndTheDigestLineHold() {
+        val long = "A long question that goes on ".repeat(12)
+        val digests = listOf("[]", events(60 to true), events(90_000 to true, 60 to false), "null", "{}")
+        for (width in listOf(324, 376)) {
+            for (scale in listOf(1.0, 1.3)) {
+                val first = ask("m0", "Question 0", "000000000001", rank = 1)
+                val keys = HashSet<List<LayoutModel.Hit>>()
+                for (others in listOf(emptyArray(), many(2).drop(1).toTypedArray(), many(3, long).drop(1).toTypedArray(), many(9, long).drop(1).toTypedArray())) {
+                    for (d in digests) {
+                        val t = tile(feed(first, *others, digests = d), pick = "TMS|m0|000000000001|0", width = width, height = tallTile)
+                        keys += LayoutModel(t, program, scale).hits(width).filter { it.label.startsWith("1 keep") || it.label.startsWith("2 drop") }
+                    }
+                }
+                assertEquals("width $width, font scale $scale: the live keys moved: $keys", 1, keys.size)
+                assertEquals(2, keys.single().size)
+            }
+        }
+    }
+
+    @Test fun eachRowIsAFullTouchTargetAndMeetsNoOtherKey() {
+        val t = tile(feed(*many(4)), pick = null, height = tallTile)
+        val hits = LayoutModel(t, program).hits(360)
+        val rows = hits.filter { it.label.endsWith("Question 0") || it.label == "Question 1" || it.label == "Question 2" }
+        assertEquals("$hits", 3, rows.size)
+        assertTrue("$rows", rows.all { it.y1 - it.y0 >= 48 })
+        for (r in rows) assertTrue("$r", hits.none { it != r && it.meets(r) })
+    }
+
+    @Test fun inATallTileNoTextOfTheCardIsCutAndNoKeyIsSqueezed() {
+        for ((width, height) in listOf(324 to 460.0, 376 to 560.0)) {
+            for (scale in listOf(1.0, 1.3)) {
+                val t = tile(feed(*many(4), digests = events(60 to true)), pick = "TMS|m0|000000000001|0", width = width, height = tallTile)
+                val model = LayoutModel(t, program, scale)
+                assertEquals("width $width, scale $scale", model.hits(width), model.hits(width, height))
+                assertTrue("width $width, scale $scale: ${model.cuts}", model.cuts.isEmpty())
+            }
+        }
+    }
+
+    @Test fun theDigestLineSaysWhenTheLastOneWentAndWhenAnUploadFailed() {
+        fun line(
+            digests: String,
+            height: Int? = tallTile,
+        ) = tile(feed(first, digests = digests), height = height).lines(program.root).filter { "digest" in it }
+        assertTrue("${line(events(7200 to true, 300 to true))}", Regex("last digest \\d\\d:\\d\\d · 5m ago").matches(line(events(7200 to true, 300 to true)).single()))
+        assertTrue("${line(events(7200 to true, 300 to false))}", Regex("digest upload failed 5m ago · last sent \\d\\d:\\d\\d").matches(line(events(7200 to true, 300 to false)).single()))
+        assertEquals(listOf("digest upload failed 5m ago"), line(events(300 to false)))
+        for (none in listOf("[]", "null", "{}", "7", """[{"src": "TMS"}]""", """[{"src": "TMS", "events": {}}]""", """[{"src": "TMS", "events": []}]""")) assertEquals(none, listOf("no digest yet"), line(none))
+        assertEquals(emptyList<String>(), line(events(300 to true), height = null))
+        val t = tile(feed(first, digests = events(300 to false)), height = tallTile)
+        val ok = tile(feed(first, digests = events(300 to true)), height = tallTile)
+        assertNotEquals("a failure stands out", t.colorOfText(program.root, line(events(300 to false)).single()), ok.colorOfText(program.root, line(events(300 to true)).single()))
+    }
+
+    @Test fun aNoticeFromSgIsOneNotificationAndNothingElseIs() {
+        val t = tile(feed(first))
+        t.drawEverything(program.root)
+        assertTrue("${t.actions}", t.actions.isEmpty())
+        t.fire("alert", Json.parse("""{"n": 4, "kind": "rank1", "title": "TMS: decision d1 is rank 1", "text": "2 open decisions"}"""))
+        assertEquals(1, t.actions.size)
+        assertTrue("${t.actions}", t.actions.single().startsWith("notify ") && "TMS: decision d1 is rank 1" in t.actions.single() && "2 open decisions" in t.actions.single())
+        t.actions.clear()
+        for (odd in listOf("""{"n": 5}""", """{"n": 6, "title": null}""", "7", "[]", "\"text\"")) t.fire("alert", Json.parse(odd))
+        assertTrue("${t.actions}", t.actions.isEmpty())
+        assertEquals("a notice arms nothing and picks nothing", keyFirst, t.text("armed"))
     }
 }
