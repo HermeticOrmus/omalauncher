@@ -33,7 +33,7 @@ internal val KINDS: Map<String, Kind> =
         "Ring" to Kind(setOf("value", "max", "color", "track", "thickness", "start", "sweep"), Children.NONE),
         "Sparkline" to Kind(setOf("values", "min", "max", "color", "area", "thickness"), Children.NONE),
         "Canvas" to Kind(emptySet(), Children.DRAW),
-        // owl 24, Omalauncher Ormus: Mercurio's voice key, showing the widget's own dictation (see Compiler).
+        // owl 23, Omalauncher Ormus: Mercurio's voice key, showing the widget's own dictation (see Compiler).
         "VoiceKey" to Kind(emptySet(), Children.NONE),
         "Shader" to Kind(setOf("code", "uniforms", "fallback"), Children.NONE),
         "Spacer" to Kind(emptySet(), Children.NONE),
@@ -167,9 +167,10 @@ internal val SINCE =
         mapOf(PANEL_KEYBOARD to 15) +
         // owl 15: photos picked on Android pasted into the Linux window being typed in, as paths agents attach.
         mapOf("pickImages" to 15) +
-        // owl 24, Omalauncher Ormus: the voice key, Mercurio's mic key as a node: a mic, bars that follow the voice,
-        // bars sweeping while sg works on the take. It needs the dictation source of android.speech.
-        mapOf("VoiceKey" to 24) +
+        // owl 23, Omalauncher Ormus: the voice key, Mercurio's mic key as a node: a mic, bars that follow the voice,
+        // bars sweeping while sg works on the take. It needs the dictation source of android.speech. Not 24: upstream
+        // gives 24 and later to its own additions.
+        mapOf("VoiceKey" to 23) +
         // owl 15: dictation, what the user says on a tap becoming text the widget reads.
         listOf("android.speech", "speech").associateWith { 15 } +
         // owl 15: the battery's current, charge and time to full, and the charger's, for a charging widget.

@@ -42,7 +42,7 @@ import dev.omalauncher.voice.VoiceKeyState
 import dev.omalauncher.widgets.runtime.WidgetInstance
 
 /**
- * `VoiceKey { }` (owl 24): Mercurio's voice key, ported from Mercurio (Ormus-Solutions/mercurio, PR #267, written by Ormus:
+ * `VoiceKey { }` (owl 23): Mercurio's voice key, ported from Mercurio (Ormus-Solutions/mercurio, PR #267, written by Ormus:
  * `VoiceKeyButton` and `VoiceBars` in org/connectbot/ui/components/VoiceKey.kt). 48 dp wide and 46 tall (Mercurio's
  * KEY_HEIGHT), a hairline border that turns gold while it listens, a mic when idle, nine thin gold bars that follow the
  * voice while it listens, the same bars dim with a bright patch sweeping across them (every 1100 ms) while sg works on the
