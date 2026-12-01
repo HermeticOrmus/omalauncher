@@ -54,7 +54,8 @@ widget "comms-raven" {
   state spoken = ""
   state spokeAt = -100
   // When (`uptime`) another card came on screen, or the card's keys changed (`rowShape`): its keys and the mic do nothing
-  // for 0.7 s after it, so a double tap on an arrow never starts the next card's mic. The first card is no change.
+  // for 0.7 s after it, so a double tap on an arrow never starts the next card's mic. The tile's first row, empty before
+  // the feed comes, is no change; the first card is one.
   state cardSeen = ""
   state cardAt = -100
   state cardStarted = false

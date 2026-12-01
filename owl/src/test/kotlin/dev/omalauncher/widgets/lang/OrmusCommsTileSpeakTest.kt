@@ -344,7 +344,6 @@ class OrmusCommsTileSpeakTest {
     // tile's, so the wait was void. The waits now count `uptime`, and the tile coming back into view stamps them.
     @Test fun aTakeLeftOnTheScreenWaitsItsSevenTenthsOnTheTileAfterTheScreenCloses() {
         val t = tile()
-        t.shown = Bool(true)
         t.clock = 10.0
         t.shown = Bool(false)
         t.clock = 13.0
@@ -526,8 +525,9 @@ class OrmusCommsTileSpeakTest {
     // `rowShape` held "them"; a read that renamed the same chat rewrapped them and moved key 2 with no wait.
     @Test fun aNameThatChangesTheScreensEarlierLinesMakesItsKeysWait() {
         val ctx = """, "send": true, "sig": "3f9a1c2b", "context": [{"me": false, "text": "${"palabra ".repeat(6).trim()}"}]"""
+        // The tile stays in view here, a state the phone never has with the screen open: with the screen open, `on f`
+        // stamps the wait on every read anyway. In view, only `rowShape` stamps it, so this pins the name in it.
         val t = tile(listOf(chat(extra = ctx)) + others)
-        t.shown = Bool(true)
         val before = t.text("rowShape")
         t.clock = 10.0
         t.set("f", feed(listOf(chat(name = "Ana María de los Ángeles Pérez", extra = ctx)) + others))
@@ -544,7 +544,6 @@ class OrmusCommsTileSpeakTest {
     // that changes nothing on the card adds no wait.
     @Test fun onTheScreenTheKeysWaitAfterEachReadAndOnTheTileOnlyAfterAChange() {
         val t = tile()
-        t.shown = Bool(true)
         t.clock = 5.0
         t.shown = Bool(false)
         t.clock = 10.0
@@ -554,11 +553,47 @@ class OrmusCommsTileSpeakTest {
         t.clock = 10.8
         assertEquals(1, t.tap(program.screen!!, "1 On it.").count { it.startsWith("run") })
         val u = tile()
-        u.shown = Bool(true)
         u.clock = 20.0
         u.fire("f", feed(listOf(chat()) + others))
         u.clock = 20.1
         assertEquals("on the tile in view, the same card after a read: it goes", 1, u.tap(program.root, "1 On it.").count { it.startsWith("run") })
+    }
+
+    // The review of 8d861575 (a test gap): the card's screen was open a while; a double tap leaves it, the tile comes back,
+    // and the second tap lands on a quick reply. Only the stamp as the tile comes back into view makes it wait.
+    @Test fun theTilesKeysWaitAsTheTileComesBackIntoView() {
+        val t = tile()
+        t.clock = 10.0
+        t.shown = Bool(false)
+        t.clock = 20.0
+        t.shown = Bool(true)
+        t.clock = 20.3
+        assertTrue("0.3 s after the tile came back: nothing goes", t.tap(program.root, "1 On it.").none { it.startsWith("run") })
+        t.clock = 20.8
+        assertEquals(1, t.tap(program.root, "1 On it.").count { it.startsWith("run") })
+    }
+
+    // The review of 8d861575 (a test gap): on the card's screen, a read that changes nothing on the card but shrinks what is
+    // under it (another chat left) can pull the take's send key down; only `on f`'s stamp makes it wait.
+    @Test fun aTakesSendKeyOnTheScreenWaitsAfterAReadThatLeavesTheCardAsItIs() {
+        val t = tile()
+        t.clock = 5.0
+        t.shown = Bool(false)
+        t.clock = 8.0
+        assertEquals(listOf("speech start"), t.tap(program.screen!!, mic))
+        t.hear("voice", listening = true)
+        t.clock = 10.0
+        assertEquals(listOf("speech stop"), t.tap(program.screen!!, stop))
+        t.hear("voice", busy = true)
+        t.dictated("voice", "mañana")
+        val shape = t.text("rowShape")
+        t.clock = 20.0
+        t.fire("f", feed(listOf(chat()) + others.take(1)))
+        assertEquals("the card's row is as it was", shape, t.text("rowShape"))
+        t.clock = 20.3
+        assertTrue("0.3 s after the read: nothing goes", t.tap(program.screen!!, "send").none { it.startsWith("run") })
+        t.clock = 20.8
+        assertEquals(1, t.tap(program.screen!!, "send").count { it.startsWith("run") })
     }
 
     /** The key whose rectangle holds the middle of [old], as the renderer lays the tile out now. */
@@ -651,7 +686,6 @@ class OrmusCommsTileSpeakTest {
     // the screen's quick replies and reactions, and the tile's after a swipe, wait 0.7 s after the card or the view changed.
     @Test fun quickRepliesAndReactionsWaitSevenTenthsAfterTheScreenOpensOrTheCardTurns() {
         val t = tile(listOf(chat(extra = """, "send": true, "sig": "3f9a1c2b", "react": ["👍"]""")) + others)
-        t.shown = Bool(true)
         t.clock = 10.0
         t.shown = Bool(false)
         t.clock = 10.3
