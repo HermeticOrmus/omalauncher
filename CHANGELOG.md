@@ -8,6 +8,13 @@ Dates are when the build was uploaded to Play.
 
 What this fork adds to the release below it; none of it is in the Play build.
 
+- An "at my desk" key on the decisions card, beside next (Ormus, 2026-11-30: "an option that allows me to mark it as a
+  blockage I can only do at my computer so it doesnt keep coming back as the first option"): the ask goes after every
+  other one, its header says "at your desk", the headline counts only the asks that still wait (its status says how
+  many wait at the desk), and the same key, "back to the top", takes the mark off. The mark is kept across restarts on
+  the phone only (no agent sees it), holds the ask's signature so a changed ask comes back to the top, and is dropped
+  when the ask is gone. It sends nothing, waits while a send is on its way, and a double tap marks one ask.
+
 - A speak row on the decisions, comms and needs-you cards (Ormus, 2026-11-30: "add another option for all cards where I
   can speak into it"): one tap on "speak" starts the launcher's own dictation, one tap stops it, and the whole text shows
   (lines joined with one space) with a send key and a cancel key. Nothing goes by dictation: only his tap on send, 0.7 s

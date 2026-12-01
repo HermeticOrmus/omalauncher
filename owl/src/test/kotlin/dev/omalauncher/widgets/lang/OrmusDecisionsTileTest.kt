@@ -444,7 +444,7 @@ class OrmusDecisionsTileTest {
                     val show = model.hits(width).single { it.label.startsWith("show") }
                     t.tap(program.root, show.label)
                     val hits = model.hits(width)
-                    val live = hits.filter { !it.label.startsWith("show") && !it.label.startsWith("next") && it.label != "🎤 speak" }
+                    val live = hits.filter { !it.label.startsWith("show") && !it.label.startsWith("next") && it.label != "🎤 speak" && it.label != desk }
                     assertEquals("$where: every choice is a live key now", labels.size, live.size)
                     assertTrue("$where: a second tap of a double tap would land on ${live.filter { it.meets(show) }}", live.none { it.meets(show) })
                     val speak = hits.single { it.label == "🎤 speak" }
@@ -609,7 +609,7 @@ class OrmusDecisionsTileTest {
                     t.tap(program.root, show.label)
                     t.clock = 1.0
                     val after = model.hits(width)
-                    val live = after.filter { !it.label.startsWith("show") && !it.label.startsWith("next") && it.label != "🎤 speak" }
+                    val live = after.filter { !it.label.startsWith("show") && !it.label.startsWith("next") && it.label != "🎤 speak" && it.label != desk }
                     assertEquals("$where: every choice is a live key now", labels.size, live.size)
                     assertTrue("$where: a second tap would land on ${live.filter { it.meets(show) }}", live.none { it.meets(show) })
                     val speak = after.single { it.label == "🎤 speak" }
@@ -1081,6 +1081,17 @@ class OrmusDecisionsTileTest {
         u.tap(program.root, desk)
         u.fire("f", Json.parse("""{"ok": false, "code": 0, "out": null}"""))
         assertEquals(1, (u.let("desk") as Lst).items.size)
+    }
+
+    /** While a send waits for sg, the desk key is dimmed and does nothing: the card the answer is for stays on screen. */
+    @Test fun theDeskKeyWaitsWhileASendIsOnItsWay() {
+        val t = deskTile(first, second)
+        t.set("busy", Str(keyFirst))
+        t.set("busyAt", Num(now))
+        t.tap(program.root, desk)
+        assertEquals(0, (t.let("desk") as Lst).items.size)
+        assertEquals(keyFirst, t.text("pick"))
+        assertTrue((t.opacityOf(program.root, desk) ?: 1.0) < 1.0)
     }
 
     @Test fun theDeskKeyNeverMeetsWhereTheShowKeyWas() {

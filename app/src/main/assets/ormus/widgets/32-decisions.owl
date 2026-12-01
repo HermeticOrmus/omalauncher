@@ -4,7 +4,7 @@ widget "decisions" {
   size: 6x9
   minSize: 4x3
 
-  meta { owl: 23; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, in the feed's order (the lowest rank first). A tall tile (480 dp) also lists the first three, a tap on one shows it, and says when the last digest went or that its upload failed. Each ask shows its choices as dimmed keys that do nothing, the recommended one first; the show key arms the ask, and a tap on a choice sends it (the recommended key in gold) only once it is armed and 0.7 s have passed to sg's decide tool, which sends it to the orchestrator. The phone sends a choice's number, never text of its own; the one exception is words he speaks: a speak key at the bottom of an ask with a signature dictates with his own voice, shows the line sg will type, Answer to <id>: and the text, and only his tap on send, at least 0.7 s after the stop tap, after the text shows and after anything changes the card, sends it to the same tool, for that ask alone; a tap on cancel, or another ask on screen, drops it. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.1"; license: "MIT"; category: "productivity" }
+  meta { owl: 23; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, in the feed's order (the lowest rank first). A tall tile (480 dp) also lists the first three, a tap on one shows it, and says when the last digest went or that its upload failed. Each ask shows its choices as dimmed keys that do nothing, the recommended one first; the show key arms the ask, and a tap on a choice sends it (the recommended key in gold) only once it is armed and 0.7 s have passed to sg's decide tool, which sends it to the orchestrator. The phone sends a choice's number, never text of its own; the one exception is words he speaks: a speak key at the bottom of an ask with a signature dictates with his own voice, shows the line sg will type, Answer to <id>: and the text, and only his tap on send, at least 0.7 s after the stop tap, after the text shows and after anything changes the card, sends it to the same tool, for that ask alone; a tap on cancel, or another ask on screen, drops it. An at-my-desk key beside next marks an ask he can only do at his computer: it goes after every other ask, its header says so, and the same key brings it back to the top; the mark stays on the phone, across restarts, until the ask changes or is gone, and nothing is sent. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.1"; license: "MIT"; category: "productivity" }
 
   // sg's decisions feed (ormus-feeds): the open asks of each orchestrator and the documents on the reMarkable. It is
   // read-only; an answer goes through the decide tool below, which checks it all again.
@@ -40,6 +40,10 @@ widget "decisions" {
   // Asks the decide tool took, or said are changed, gone or held: hidden at once and kept hidden, whatever the feed lists,
   // until 40 newer ones push them out of this list or the launcher restarts. (The feed drops them itself on a later read.)
   state closed = []
+  // At my desk (Ormus, 2026-11-30: "an option that allows me to mark it as a blockage I can only do at my computer so it
+  // doesnt keep coming back as the first option"): the asks he marked, by their full name, the signature included, so an
+  // ask an agent changes comes back to the top. Kept across restarts, on the phone only: no agent sees the mark.
+  state desk = [] persist
 
   // Dictation (Ormus, 2026-11-30: "add another option for all cards where I can speak into it"). The launcher's own
   // `speech(...)`: one tap starts, one tap stops, sg's voice answers once with the whole text. `voiceFor` is the ask the mic
@@ -69,6 +73,10 @@ widget "decisions" {
   on f {
     if voiceFor != "" && spoken != "" {
       spokeAt = time
+    }
+    // A mark for an ask that is gone goes, on a good read only: no list is not an empty list.
+    if listed {
+      desk = desk.filter(k => (indexOf(data.asks.map(a => "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}"), k) ?? -1) >= 0)
     }
   }
   on voice.final {
@@ -175,7 +183,11 @@ widget "decisions" {
   let listed = f != null && f.ok && f.out != null && f.out.asks != null && startsWith(toJson(f.out.asks), "[")
   let data = listed ? f.out : null
   // The feed lists the open asks by rank, then those with none, oldest first; what was just answered or found gone is left out.
-  let asks = listed ? data.asks.filter(a => (indexOf(closed, "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}") ?? -1) < 0) : []
+  let open = listed ? data.asks.filter(a => (indexOf(closed, "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}") ?? -1) < 0) : []
+  // The asks at his desk come after all the others, in the feed's order.
+  let asks = flatten([open.filter(a => (indexOf(desk, "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}") ?? -1) < 0), open.filter(a => (indexOf(desk, "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}") ?? -1) >= 0)])
+  let atDesk = len(open.filter(a => (indexOf(desk, "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}") ?? -1) >= 0))
+  let waiting = len(asks) - atDesk
   let keys = asks.map(a => "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}")
   let found = indexOf(keys, pick)
   let at = found != null && found >= 0 ? found : 0
@@ -210,7 +222,7 @@ widget "decisions" {
   // The headline's right side, in order: the feed's trouble, then how the last answer went when its ask is not on screen.
   let away = said != "" && fresh && (card == null || saidFor != "${card.src}|${card.id}|${card.sig}|${card.recommended ?? 0}")
   let trouble = down || lag || (data != null && (data.errors ?? 0) > 0)
-  let status = f == null ? "…" : down ? "sg doesn't answer" : lag ? "as of ${floor((now - data.generated) / 60)}m ago" : data != null && (data.errors ?? 0) > 0 ? "${data.errors} unreadable" : away ? said : busy != "" ? "sending…" : ""
+  let status = f == null ? "…" : down ? "sg doesn't answer" : lag ? "as of ${floor((now - data.generated) / 60)}m ago" : data != null && (data.errors ?? 0) > 0 ? "${data.errors} unreadable" : away ? said : busy != "" ? "sending…" : atDesk > 0 ? "${atDesk} at your desk" : ""
 
   let rm = data != null && len(data.remarkable ?? []) > 0 ? data.remarkable[0] : null
   // The line leaves out what the row lacks: no empty name, no count of nothing, "1 needs" but "2 need".
@@ -482,6 +494,8 @@ widget "decisions" {
         gap: 8
         align: center
         Text { text: c.src; fontSize: 12; color: muted; weight: 1; maxLines: 1 }
+        // A marked ask says so in the header, which keeps its height: nothing below it moves as the mark comes off.
+        Text { text: (indexOf(desk, "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}") ?? -1) >= 0 ? "at your desk" : ""; fontSize: 12; color: accent; maxLines: 1 }
         Text { text: len(asks) > 1 ? "${at + 1} of ${len(asks)}" : ""; fontSize: 12; color: muted; maxLines: 1 }
       }
       Text { text: c.question; fontSize: 16; bold: true }
@@ -541,15 +555,47 @@ widget "decisions" {
           Key { word: "show ${join(range(len(ordered)).map(i => "${i + 1}"), " · ")}"; strong: true }
         }
       }
-      if len(asks) > 1 {
+      // Next, and the desk key beside it: a marked ask goes after every other one; on a marked ask the key takes the
+      // mark off. Neither sends anything. The desk key waits 0.7 s after another ask comes, so the second tap of a
+      // double tap never marks the next ask too.
+      Row {
+        gap: 8
+        if len(asks) > 1 {
+          Box {
+            fill: width
+            weight: 1
+            padding: [6, 8]
+            onTap: {
+              pick = keys[nextAt]
+              armed = ""
+            }
+            Text { text: "next"; fontSize: 13; color: muted; align: center; maxLines: 1 }
+          }
+        }
         Box {
           fill: width
+          weight: 1
           padding: [6, 8]
+          opacity: busy != "" ? 0.45 : 1
           onTap: {
-            pick = keys[nextAt]
-            armed = ""
+            let k = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
+            // The clock restarted (the tile drawn anew): time counts from that restart,
+            // which came after the stamp, so the wait counts from it too.
+            if time < cardAt {
+              cardAt = 0
+            }
+            if busy == "" && k == pick && k == cardKey && time - cardAt >= 0.7 {
+              if (indexOf(desk, k) ?? -1) >= 0 {
+                desk = desk.filter(x => x != k)
+              } else {
+                let others = keys.filter(x => x != k && (indexOf(desk, x) ?? -1) < 0)
+                desk = take(flatten([[k], desk.filter(x => x != k)]), 40)
+                pick = len(others) > 0 ? others[0] : k
+                armed = ""
+              }
+            }
           }
-          Text { text: "next"; fontSize: 13; color: muted; align: center; maxLines: 1 }
+          Text { text: (indexOf(desk, "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}") ?? -1) >= 0 ? "back to the top" : "at my desk"; fontSize: 13; color: muted; align: center; maxLines: 1 }
         }
       }
       if sigOk {
@@ -562,7 +608,7 @@ widget "decisions" {
     gap: 8
     Row {
       align: center
-      Text { text: len(asks) == 0 ? "decisions" : len(asks) == 1 ? "1 waits on you" : "${len(asks)} wait on you"; font: serif; fontSize: 20; bold: false; color: len(asks) > 0 ? red : foreground; weight: 1; maxLines: 1 }
+      Text { text: waiting == 0 ? "decisions" : waiting == 1 ? "1 waits on you" : "${waiting} wait on you"; font: serif; fontSize: 20; bold: false; color: waiting > 0 ? red : foreground; weight: 1; maxLines: 1 }
       Text { text: status; fontSize: 12; color: trouble || (away && said != "sent") ? red : muted; maxLines: 1 }
     }
     if tall {
