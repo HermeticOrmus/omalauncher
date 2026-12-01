@@ -82,6 +82,11 @@ of dp on every phone, so a 3-row tile on a tall phone has room a check like `row
 away. They're `null` for a moment before the tile is laid out. A widget's own declaration named
 `rows` or `cols` takes precedence.
 
+Omalauncher Ormus: `tileShown` is whether the tile is in view now: `false` while its home page is
+out of sight, or home is covered (the drawer, an app, the widget's own screen), `null` before it is
+drawn. Its sources keep running meanwhile: `when tileShown { ... }` runs each time it comes back
+into view, for a widget that must not act on what changed while nobody looked.
+
 `corners` is the user's corner style as a multiplier, not a radius: 0 (edge, square), 0.5
 (soft) or 1 (round). Multiply the radius a shape would have on round by it: `radius: 8 *
 corners` for cards and album art, `3 * corners` for small chips, and the same in Canvas

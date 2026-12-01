@@ -31,9 +31,11 @@ class OrmusNeedsTileTest {
             slots[slot("apps")] = Json.parse("""[{"package": "solutions.ormus.logos.debug", "label": "Mercurio"}]""")
         }
 
-        /** Picks a card by hand, as his tap on "show 1 · 2" does (or the first list does, through the `when`). */
+        /** Picks a card as the card trigger does (the first list, a card that left, a swipe). */
         fun pin(id: String) {
             slots[slot("pick")] = Str(id)
+            // This host runs no `when` triggers: the card trigger would have seen the card too (else a tap is the change).
+            slots[slot("cardSeen")] = Str(id)
         }
 
         /** An answer for card [id] sent at [at] (clock seconds), and the store's [reply] as `post` writes it into `sent` (null: on its way). */
@@ -249,6 +251,48 @@ class OrmusNeedsTileTest {
         assertEquals("the swipe stamped the wait", 20.0, (t.let("cardAt") as Num).v, 0.0)
         t.clock = 20.5
         assertTrue(t.posted("1 yes").isEmpty())
+    }
+
+    // The second review (5838a2cd): the list reads on while the tile's page is out of sight, so a card that came then had
+    // its wait over before he looked again. The wait now starts again each time the tile comes back into view.
+    @Test fun aCardThatCameWhileTheTileWasOutOfViewWaitsAfterItComesBack() {
+        val t = oneTap(older, newest)
+        t.shown = Bool(true)
+        t.clock = 10.0
+        t.shown = Bool(false)
+        t.set("f", store(older))
+        t.clock = 100.0
+        t.shown = Bool(true)
+        t.clock = 100.3
+        assertTrue("0.3 s after he came back: meant for the card he saw before", t.posted("1 yes").isEmpty())
+        t.clock = 101.1
+        assertEquals(1, t.posted("1 yes").size)
+    }
+
+    @Test fun aTapRepairsATriggerThatMissedACardChange() {
+        // As if the trigger's flow had missed the change: `when` triggers do not run here, and the card it saw is not the
+        // one on screen.
+        val t = TileHost(program, store(older, newest), now = NOW, runWhen = false)
+        t.set("pick", Str("c3new"))
+        t.set("cardSeen", Str("gone"))
+        t.clock = 10.0
+        val first = t.tap(program.root, "1 tile")
+        assertTrue("the tap is the change: nothing sent, a buzz: $first", first.none { it.startsWith("post") } && first.any { it.startsWith("haptic") })
+        assertEquals("c3new", t.text("cardSeen"))
+        t.clock = 10.8
+        assertEquals(1, t.posted("1 tile").size)
+    }
+
+    @Test fun aCardThatComesIntoAnEmptyFirstListWaitsToo() {
+        val t = oneTap()
+        t.clock = 5.0
+        assertEquals("nobody waits", "", t.text("cardKey"))
+        t.clock = 490.0
+        t.set("f", store(newest))
+        t.clock = 490.3
+        assertTrue("0.3 s after it came", t.posted("1 tile").isEmpty())
+        t.clock = 491.1
+        assertEquals(1, t.posted("1 tile").size)
     }
 
     @Test fun aBurstOfTapsAfterACardCameNeverAnswersIt() {

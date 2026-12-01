@@ -248,22 +248,44 @@ class OrmusCommsTileSpeakTest {
         assertEquals("and the speak key goes with the keys", 0, t.voiceKeys(program.root))
     }
 
-    @Test fun aSendThatDidNotGoSaysSoUnderTheTakeAndTheirLineKeepsItsPlace() {
-        val t = tile()
-        speakTo(t, "mañana", stopAt = 5.0)
-        val before = hits(t).key()
-        t.clock = 6.0
-        t.tap(program.root, "send")
+    // The second review (5838a2cd): on a folded card sg's answer stood in their line's place, and a mic tap put their line
+    // back, which moved the row with the speak key. The answer now keeps its place, a take on or not.
+    @Test fun aMicTapOnAFoldedCardWithAnAnswerInTheirLinesPlaceMovesNothing() {
+        val t = tile(listOf(chat(text = "can you look at the two drafts I sent this morning before the call?")) + others)
+        val id = "aaaaaaaaaaaa|can you look at the two drafts I sent this morning before the call?"
+        t.set("pick", Str(id))
+        t.clock = 2.0
+        t.tap(program.root, "1 On it.")
         t.fire("sent", Str("""{"n": ${(t.let("sentMark") as Num).v.toLong()}, "r": {"ok": false, "outcome": "too soon"}}"""))
-        val lines = t.lines(program.root)
-        assertTrue("their line stays: $lines", "can you look?" in lines)
-        assertTrue("the answer shows: $lines", "you just replied: wait a minute" in lines)
-        val h = hits(t)
-        val send = h.single { it.label == "send" }
-        val said = lines.indexOf("you just replied: wait a minute")
-        assertTrue("under the send key's row, in the take: $lines", said > lines.indexOf("send"))
-        assertEquals("the speak key did not move", before.y0, h.key().y0, 1e-9)
-        assertTrue("the take is still there to send again: $send", t.text("spoken") == "mañana")
+        assertTrue("${t.lines(program.root)}", "you just replied: wait a minute" in t.lines(program.root))
+        val before = hits(t).key()
+        t.clock = 5.0
+        assertEquals(listOf("speech start"), t.tap(program.root, mic))
+        t.hear("voice", listening = true, text = "so")
+        assertTrue("the answer still stands there: ${t.lines(program.root)}", "you just replied: wait a minute" in t.lines(program.root))
+        assertEquals("the speak key did not move", before.y0, hits(t).key().y0, 1e-9)
+    }
+
+    @Test fun aSendThatDidNotGoSaysSoAndTheTakesSendKeyWaitsAfterTheAnswer() {
+        for (height in listOf(300, 600)) {
+            val t = tile(height = height)
+            speakTo(t, "mañana", stopAt = 5.0)
+            t.clock = 6.0
+            t.tap(program.root, "send")
+            t.clock = 9.0
+            t.fire("sent", Str("""{"n": ${(t.let("sentMark") as Num).v.toLong()}, "r": {"ok": false, "outcome": "too soon"}}"""))
+            val lines = t.lines(program.root)
+            assertTrue("height $height: the answer shows: $lines", "you just replied: wait a minute" in lines)
+            if (height == 600) {
+                assertTrue("height $height: their line stays: $lines", "can you look?" in lines)
+                assertTrue("height $height: under the take's send key: $lines", lines.indexOf("you just replied: wait a minute") > lines.indexOf("send"))
+            }
+            assertEquals("height $height: the take is still there to send again", "mañana", t.text("spoken"))
+            t.clock = 9.5
+            assertTrue("height $height: the send key waits 0.7 s after the answer", t.tap(program.root, "send").none { it.startsWith("run") })
+            t.clock = 9.8
+            assertEquals("height $height", 1, t.tap(program.root, "send").count { it.startsWith("run") })
+        }
     }
 
     @Test fun aNewWordInTheChatDropsTheTakeOnTheTile() {

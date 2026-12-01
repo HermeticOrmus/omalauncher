@@ -283,6 +283,17 @@ class WidgetInstance(
     /** The tile's grid cells and size in dp, set by the home screen as it lays the tile out or it's resized. */
     private val tileSize = mutableStateOf(listOf<Double?>(null, null, null, null), structuralEqualityPolicy())
 
+    /**
+     * Whether the tile is in view (Omalauncher Ormus, `tileShown`): false while its home page is out of sight or home is
+     * covered, null until a tile has drawn it. Its sources keep running meanwhile, so a widget can tell what changed while
+     * nobody looked from what was on screen.
+     */
+    private val tileShown = mutableStateOf<Boolean?>(null)
+
+    fun setShown(shown: Boolean) {
+        tileShown.value = shown
+    }
+
     /** Slots of `state ... persist` and `history(...) persist`. */
     private val persisted = PersistedValues.slots(program)
 
@@ -484,6 +495,7 @@ class WidgetInstance(
 
     override fun tile(name: String): Value {
         if (name == "query") return Str(query())
+        if (name == "tileShown") return tileShown.value?.let { bool(it) } ?: Null
         val v =
             when (name) {
                 "linux" -> return bool(linux())

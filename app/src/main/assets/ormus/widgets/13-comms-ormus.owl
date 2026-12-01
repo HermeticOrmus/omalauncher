@@ -640,9 +640,9 @@ widget "comms-ormus" {
             let l = c.context[len(c.context) - 1]
             Text { text: "${l.me ? "you" : c.group ? "them" : c.name}: ${l.text}"; fontSize: 13; color: muted; maxLines: 1 }
           }
-          // While a take is on, sg's answer shows under the take instead (Take), so their line keeps its place and no key
-          // under it moves.
-          if folded && answered && !sentNow && !taking {
+          // sg's answer takes the place of their line on a folded card, a take on or not: a mic tap moves nothing. An
+          // answer that comes while a take is shown moves its send key, which waits 0.7 s after it (`on sent`).
+          if folded && answered && !sentNow {
             Text { text: said; fontSize: 13; color: saidQuiet ? muted : red; maxLines: 2 }
           } else if (c.text ?? "") != "" {
             Text { text: c.text; fontSize: 14; maxLines: compact ? 2 : 6 }
@@ -690,7 +690,7 @@ widget "comms-ormus" {
         Keys { c: c; replies: replies; lead: lead; short: short; held: false }
       }
       if taking {
-        Take { c: c; line: false; saidHere: true }
+        Take { c: c; line: false; saidHere: !folded }
       }
       // On the screen: a reaction on their last message and a text of his own, on a card he picked, while the chat
       // waits and takes them (`send`, `react`: the feed says so for the chats sg's reply tool takes them on).

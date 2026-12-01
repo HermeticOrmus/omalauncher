@@ -79,7 +79,9 @@ widget "needs" {
   state spoken = ""
   state spokeAt = -100
   state sentText = false
-  // When (`time`) another card came on screen: the mic does nothing for 0.7 s after it. The first card is no change.
+  // When (`time`) another card came on screen, or the tile came back into view: the keys and the mic do nothing for 0.7 s
+  // after it. Only the cards of the first list read are no change (`cardStarted`): a card that comes into an empty list
+  // later comes under a thumb as much as any other.
   state cardSeen = ""
   state cardAt = -100
   state cardStarted = false
@@ -118,7 +120,7 @@ widget "needs" {
   // no later card change would start the wait. Here the handler writes the pick and the card it saw together, so its
   // condition is false after it. `next` is the card that will be on screen, read from the list, not from `cardKey`
   // as it was before the pick changed. `when` runs also when it is already true as the tile starts; an `on f` would not
-  // run for the first list, nor again while the list stays the same. The first card is no change.
+  // run for the first list, nor again while the list stays the same.
   when cardKey != cardSeen || (!pinned && len(ids) > 0) {
     let repick = !pinned && len(ids) > 0
     let next = repick ? ids[0] : cardKey
@@ -132,6 +134,14 @@ widget "needs" {
       cardStarted = true
       cardSeen = next
     }
+  }
+  when listed {
+    cardStarted = true
+  }
+  // The tile comes back into view (its page, or home after the drawer or an app): the list may have put another card here
+  // while nobody looked, and a tap now was aimed at what he saw before, so the keys wait 0.7 s from now too.
+  when tileShown {
+    cardAt = time
   }
   when voiceFor != "" && voiceFor != cardKey {
     voiceFor = ""
@@ -176,8 +186,16 @@ widget "needs" {
         }
         // Only the card on screen, not one already answered, and only the label that card has at this place now.
         let live = c.options ?? []
+        // The card on screen, as the trigger above should have seen it. If it did not (its flow missed a change), this tap
+        // is the change: it picks the card, starts the wait and buzzes, and sends nothing, so the keys are never dead.
+        let shownKey = !pinned && len(ids) > 0 ? ids[0] : cardKey
         let mayAnswer = !pending && pinned && c.id == pick && c.id == cardKey && !(sentFor == c.id && answered) && n <= len(live) && live[n - 1].label == o.label
-        if mayAnswer && time - cardAt < 0.7 {
+        if shownKey != "" && (!pinned || shownKey != cardSeen) {
+          pick = shownKey
+          cardSeen = shownKey
+          cardAt = time
+          haptic()
+        } else if mayAnswer && time - cardAt < 0.7 {
           // Too soon after the card came: the tap was likely meant for the card that left. The wait starts again and
           // the phone buzzes, so he looks before a second tap, and a burst of taps never gets through.
           cardAt = time

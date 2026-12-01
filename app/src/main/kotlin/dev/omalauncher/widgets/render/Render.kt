@@ -39,6 +39,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import dev.omalauncher.ui.RepeatDelay
 import dev.omalauncher.ui.RepeatInterval
+import dev.omalauncher.ui.home.LocalOffscreen
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -189,6 +190,14 @@ fun WidgetContent(
 ) {
     val program = inst.program
     SideEffect { inst.setTile(cells?.first, cells?.second, null, null) }
+    // `tileShown`: whether this tile is in view (its page showing, home not covered). Not from a preview's copy, which
+    // would say the widget is in view while its real tile is not.
+    val homeCovered = LocalHomeCovered.current
+    val offscreen = LocalOffscreen.current
+    LaunchedEffect(inst, homeCovered, offscreen) {
+        if (offscreen) return@LaunchedEffect
+        snapshotFlow { !homeCovered() }.collect { inst.setShown(it) }
+    }
     val density = LocalDensity.current.density
     if (program.animated) FrameClock(inst, LocalHomeCovered.current)
     val bg = program.background

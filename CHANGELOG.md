@@ -11,8 +11,11 @@ What this fork adds to the release below it; none of it is in the Play build.
 - One tap answers a Needs you card (Ormus, 2026-12-01: "one click multiple choice for needs you cards"). The card the
   list puts in the place of one that left (answered, or withdrawn by its session) shows its keys at once, with no
   "show 1 · 2" key first; every key waits 0.7 s after another card comes on screen (a swipe, or a card that left), and a
-  tap too soon starts the wait again and buzzes, so a burst of taps never answers a card he did not read. A card closed
-  or gone elsewhere reads the list again at once, as an answer that went already did. A card with several picks still
+  tap too soon starts the wait again and buzzes, so a burst of taps never answers a card he did not read. The wait starts
+  again each time the tile comes back into view (a new widget value, `tileShown`), since the list reads on while its page
+  is out of sight; a card that comes into an empty list waits too, and a tap on a card the trigger missed counts as the
+  change (a buzz, nothing sent). A card closed or gone elsewhere reads the list again at once, as an answer that went
+  already did. A card with several picks still
   opens the cards page.
 - A speak key on the comms tile's card (Ormus, 2026-12-01: "add voice to text responses for the WhatsApp response
   widget"): it ends the row of quick replies, the whole take comes under that row with send and cancel under it, and

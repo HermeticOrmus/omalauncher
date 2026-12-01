@@ -171,6 +171,8 @@ internal val SINCE =
         // bars sweeping while sg works on the take. It needs the dictation source of android.speech. Not 24: upstream
         // gives 24 and later to its own additions.
         mapOf("VoiceKey" to 23) +
+        // Omalauncher Ormus, at 23 as VoiceKey: whether the tile is in view.
+        mapOf("tileShown" to 23) +
         // owl 15: dictation, what the user says on a tap becoming text the widget reads.
         listOf("android.speech", "speech").associateWith { 15 } +
         // owl 15: the battery's current, charge and time to full, and the charger's, for a charging widget.
@@ -459,7 +461,7 @@ internal val ACTION_WORDS =
     )
 
 /** The tile's size, readable anywhere a declaration of the same name doesn't shadow it. */
-internal val TILE = setOf("cols", "rows", "tileWidth", "tileHeight", "screenWidth", "screenHeight", "screenInset", "screenTop", "screenLeft", "screenRight", "corners", "gapsIn", "gapsOut", "borderWidth", "tileOpacity", "tileFrost")
+internal val TILE = setOf("cols", "rows", "tileWidth", "tileHeight", "tileShown", "screenWidth", "screenHeight", "screenInset", "screenTop", "screenLeft", "screenRight", "corners", "gapsIn", "gapsOut", "borderWidth", "tileOpacity", "tileFrost")
 
 /** Builtins that always give a number (or null, which reads as …). */
 internal val NUMBERS = setOf("int", "round", "floor", "ceil", "abs", "fixed", "len", "count", "sum", "min", "max", "clamp")

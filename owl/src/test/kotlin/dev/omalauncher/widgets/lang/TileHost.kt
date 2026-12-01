@@ -116,8 +116,17 @@ internal class TileHost(
         return clock
     }
 
+    /** What `tileShown` reads (Omalauncher Ormus): whether the tile is in view; null, as before a tile draws it, unless set. */
+    var shown: Value = Null
+        set(v) {
+            field = v
+            frame.clear()
+            settle()
+        }
+
     override fun tile(name: String): Value =
         when {
+            name == "tileShown" -> shown
             name == "tileHeight" && height != null -> Num(height.toDouble())
             name == "tileWidth" && width != null -> Num(width.toDouble())
             name == "screenWidth" -> Num(360.0)
