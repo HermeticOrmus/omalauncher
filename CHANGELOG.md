@@ -27,9 +27,10 @@ What this fork adds to the release below it; none of it is in the Play build.
   it (a 5x4 tile, a 6x6 one; a 6x4 tile leaves it to the screen), and stays while a take is on. While a take is on (from
   the mic tap until it is sent, cancelled or ends with no text), the quick replies are dim and do nothing (and for 0.7 s
   after it ends, so a double tap on cancel never sends one), and the other chats give the take their room. Quick
-  replies and reactions now also wait 0.7 s after the card turns, the screen opens, or the card's replies change (a
-  feed read that adds a reply to the same card moves its keys), and a tap on a row the change trigger missed counts as
-  the change (a buzz, nothing sent). The card scrolls only during a take, so a long take is never cut and home's
+  replies and reactions now also wait 0.7 s after the card turns, the screen opens, the card's replies change (a
+  feed read that adds a reply to the same card moves its keys), the "show 1 · 2" key pins the card (a double tap on it
+  sent quick reply 1), or sg's answer to a send comes (or the card is freed after 30 s with none); a tap on a row the
+  change trigger missed counts as the change (a buzz, nothing sent). The card scrolls only during a take, so a long take is never cut and home's
   swipes are not taken otherwise.
 - An "at my desk" key on the decisions card, beside next (Ormus, 2026-11-30: "an option that allows me to mark it as a
   blockage I can only do at my computer so it doesnt keep coming back as the first option"): the ask goes after every

@@ -149,6 +149,9 @@ widget "comms-alqvimia" {
         voiceFor = ""
         spoken = ""
       }
+      // The answer moves the card's keys (a folded card shows it in their line's place, and the keys go live again): its
+      // keys wait 0.7 s from now, as after a change of their row.
+      cardAt = uptime
       saidFor = who
       busy = ""
       busyN = 0
@@ -176,6 +179,7 @@ widget "comms-alqvimia" {
       if voiceFor != "" && spoken != "" {
         spokeAt = uptime
       }
+      cardAt = uptime
       saidFor = busy
       busy = ""
       busyN = 0
@@ -279,10 +283,11 @@ widget "comms-alqvimia" {
   // the card, so a card that grows during a take never takes its speak key and its take away.
   let cardMic = cardTalk && (below - keysBase - saidRows >= 52 || cardTaking)
   let cardBase = keysBase + (cardMic ? 52 : 0)
-  // The shape of the card's keys row: the card, its quick replies' labels and its speak key. When it changes under his
-  // finger (another card, or replies that come or go for the same card, which move the keys and the speak key), every
-  // key of the card waits 0.7 s, as after a swipe.
-  let rowShape = "${cardId}|${join(cardKeys.map(o => o.label), "\n")}|${cardMic}"
+  // The shape of the card's keys row: the card, whether it is pinned, its quick replies' labels and its speak key. When it
+  // changes under his finger (another card, the "show 1 · 2" key that pins it and turns into the quick replies, or
+  // replies that come or go for the same card, which move the keys and the speak key), every key of the card waits
+  // 0.7 s, as after a swipe.
+  let rowShape = "${cardId}|${pinned}|${join(cardKeys.map(o => o.label), "\n")}|${cardMic}"
   // The one message before their last one on the tile's card: a line of 13 sp with the card's gap, 21 dp as the meta
   // line measures. Only when the card still fits under the head with it, so no key label is cut.
   // saidRows (sg's answer under the card or the headline) reads no card height, so it counts here too.
@@ -406,7 +411,13 @@ widget "comms-alqvimia" {
         // Only on the card he picked: a feed read can put another chat here before the next draw.
         // And 0.7 s after another card or the screen came (`cardAt`), as the quick replies: the second tap of a double tap
         // that opened the screen never lands on a reaction.
-        if busy == "" && pick == "${c.k}|${c.text ?? ""}" && uptime - cardAt >= 0.7 {
+        let me = "${c.k}|${c.text ?? ""}"
+        if me == cardId && cardSeen != rowShape {
+          // The change trigger missed this row, as Reply's: this tap is the change (a buzz, nothing sent).
+          cardSeen = rowShape
+          cardAt = uptime
+          haptic()
+        } else if busy == "" && pick == me && uptime - cardAt >= 0.7 {
           busy = "${c.k}|${c.text ?? ""}"
           busyN = 10 + i
           sentFor = busy

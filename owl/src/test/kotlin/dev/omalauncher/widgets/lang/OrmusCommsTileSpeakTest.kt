@@ -386,6 +386,66 @@ class OrmusCommsTileSpeakTest {
         assertEquals(1, t.tap(program.root, "1 On it.").count { it.startsWith("run") })
     }
 
+    // The review of 21584a59 (low, older than the branch): the "show 1 · 2" key pins the card and turns into its quick
+    // replies under the same finger; a double tap on it sent quick reply 1, a text he never read. Pinning is a change of
+    // the row: the keys wait 0.7 s.
+    @Test fun aDoubleTapOnTheShowKeyNeverSendsAQuickReply() {
+        for (height in listOf(254, 300)) {
+            val t = TileHost(program, feed(listOf(chat()) + others), height = height, runWhen = true)
+            // The widget started a while ago (its triggers ran then), then the card came in under the thumb.
+            t.clock = 1.0
+            t.clock = 10.0
+            assertTrue("height $height: ${t.lines(program.root)}", t.hasKey(program.root, "show 1 · 2"))
+            t.tap(program.root, "show 1 · 2")
+            assertEquals(card, t.text("pick"))
+            t.clock = 10.15
+            assertTrue("height $height: the second tap sends nothing", t.tap(program.root, "1 On it.").none { it.startsWith("run") })
+            t.clock = 10.8
+            assertEquals("height $height", 1, t.tap(program.root, "1 On it.").count { it.startsWith("run") })
+        }
+    }
+
+    // The review of 21584a59 (low, older than the branch): sg's answer, or the 30 s free when none came, gives the keys back
+    // and, on a folded card, takes their two-line text's place, which moves the keys. They wait 0.7 s from then.
+    @Test fun theKeysWaitAfterSgsAnswerAndAfterTheFreeWhenNoneCame() {
+        val long = "can you look at the two drafts I sent this morning before the call?"
+        val id = "aaaaaaaaaaaa|$long"
+        val t = tile(listOf(chat(text = long)) + others)
+        t.set("pick", Str(id))
+        t.clock = 2.0
+        assertEquals(1, t.tap(program.root, "1 On it.").count { it.startsWith("run") })
+        t.clock = 5.0
+        t.fire("sent", Str("""{"n": ${(t.let("sentMark") as Num).v.toLong()}, "r": {"ok": false, "outcome": "refused"}}"""))
+        assertTrue("${t.lines(program.root)}", "sg refused it: look again" in t.lines(program.root))
+        t.clock = 5.2
+        assertTrue("0.2 s after the answer: nothing goes", t.tap(program.root, "2 Yes.").none { it.startsWith("run") })
+        t.clock = 5.8
+        assertEquals("0.8 s after", 1, t.tap(program.root, "2 Yes.").count { it.startsWith("run") })
+        // No answer comes: the minute's clock frees the card after 30 s, and the keys wait from then.
+        t.clock = 40.0
+        t.fire("now", Num(1_794_166_040.0))
+        assertEquals("", t.text("busy"))
+        t.clock = 40.2
+        assertTrue("0.2 s after the free: nothing goes", t.tap(program.root, "1 On it.").none { it.startsWith("run") })
+        t.clock = 40.8
+        assertEquals(1, t.tap(program.root, "1 On it.").count { it.startsWith("run") })
+    }
+
+    // The review of 21584a59 (low): the screen's reactions get the repair the quick replies and the mic have.
+    @Test fun aReactionTapOnARowTheTriggerMissedSendsNothingAndStartsTheWait() {
+        val t = TileHost(program, feed(listOf(chat(extra = """, "send": true, "sig": "3f9a1c2b", "react": ["👍"]""")) + others), height = 300, runWhen = false)
+        t.set("pick", Str(card))
+        t.set("cardSeen", Str("gone"))
+        t.clock = 10.0
+        val first = t.tap(program.screen!!, "👍")
+        assertTrue("a buzz, nothing sent: $first", first.any { it.startsWith("haptic") } && first.none { it.startsWith("run") })
+        assertEquals(t.text("rowShape"), t.text("cardSeen"))
+        t.clock = 10.5
+        assertTrue("the wait holds", t.tap(program.screen!!, "👍").none { it.startsWith("run") })
+        t.clock = 10.8
+        assertEquals(1, t.tap(program.screen!!, "👍").count { it.startsWith("run") })
+    }
+
     /** The key whose rectangle holds the middle of [old], as the renderer lays the tile out now. */
     private fun under(
         t: TileHost,
