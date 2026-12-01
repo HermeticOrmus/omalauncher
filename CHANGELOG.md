@@ -25,7 +25,8 @@ What this fork adds to the release below it; none of it is in the Play build.
   widget"): it ends the row of quick replies, the whole take comes under that row with send and cancel under it, and
   only his tap on send sends it. While a take is on (from the mic tap until it is sent, cancelled or ends with no text),
   the quick replies beside the key are dim and do nothing (and for 0.7 s after it ends, so a double tap on cancel never
-  sends one), and the other chats give the take their room; the card
+  sends one), and the other chats give the take their room; the key joins the row only when every label beside it
+  still fits its key whole. Quick replies and reactions now also wait 0.7 s after the card turns or the screen opens; the card
   scrolls only then, so a long take is never cut and home's swipes are not taken otherwise.
 - An "at my desk" key on the decisions card, beside next (Ormus, 2026-11-30: "an option that allows me to mark it as a
   blockage I can only do at my computer so it doesnt keep coming back as the first option"): the ask goes after every

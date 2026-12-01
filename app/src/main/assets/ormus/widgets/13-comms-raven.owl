@@ -249,7 +249,14 @@ widget "comms-raven" {
   // The tile's card ends its row of keys with the speak key when it takes his text (ChatCard's `rowMic`): the keys
   // share 7 characters less. While a take is on for it (`cardTaking`), the other chats and the dots give their room to
   // the take, which comes under that row.
-  let cardMic = card != null && pinned && card.replied == null && !cardSent && (card.send ?? false)
+  // Only when every label still fits its key beside it (the review of 3fab9ea6): one line each when they fit side by side
+  // on a tall tile, two lines when folded side by side or stacked, the lead key's two lines when only it shows. A label
+  // the narrower key would cut stays whole: the card keeps its row as before, and its screen has the speak row.
+  let micWide = wide - 7
+  let micPer = max(6, floor(micWide / max(1, len(cardKeys))) - 3)
+  let micLeadPer = floor(micWide * 2 / 3) - 3
+  let micFits = len(cardKeys) == 0 || (fold ? (all(cardKeys, o => len(o.label) + 2 <= 2 * micPer) || (len(cardKeys) > 1 && len(cardKeys[0].label) + 2 <= 2 * micLeadPer)) : ((len(cardKeys) <= 3 && all(cardKeys, o => len(o.label) + 2 <= micPer)) || all(cardKeys, o => len(o.label) + 2 <= 2 * micWide)))
+  let cardMic = card != null && pinned && card.replied == null && !cardSent && (card.send ?? false) && micFits
   let cardTaking = cardMic && takeOn && voiceFor == cardId
   let keysWide = cardMic ? wide - 7 : wide
   let cardPer = max(6, floor(keysWide / max(1, len(cardKeys))) - 3)
@@ -352,14 +359,16 @@ widget "comms-raven" {
     Box {
       fill: width
       onTap: {
-        // Only on the card he picked: a feed read can put another chat here before the next draw.
+        // Only on the card he picked: a feed read can put another chat here before the next draw. And 0.7 s after another
+        // card came or the screen opened or closed (`cardAt`): a double tap that turned the card or opened the screen
+        // never lands its second tap on a quick reply.
         let me = "${c.k}|${c.text ?? ""}"
         if held && !(takeOn && voiceFor == me) && uptime - freedAt < 0.7 {
           // A take just ended: this tap was likely the second of a double tap on cancel. The wait starts again and the
           // phone buzzes; nothing is sent.
           freedAt = uptime
           haptic()
-        } else if busy == "" && pick == me && !(held && takeOn && voiceFor == me) {
+        } else if busy == "" && pick == me && !(held && takeOn && voiceFor == me) && uptime - cardAt >= 0.7 {
           busy = "${c.k}|${c.text ?? ""}"
           busyN = n
           sentFor = busy
@@ -381,7 +390,9 @@ widget "comms-raven" {
       fill: width
       onTap: {
         // Only on the card he picked: a feed read can put another chat here before the next draw.
-        if busy == "" && pick == "${c.k}|${c.text ?? ""}" {
+        // And 0.7 s after another card or the screen came (`cardAt`), as the quick replies: the second tap of a double tap
+        // that opened the screen never lands on a reaction.
+        if busy == "" && pick == "${c.k}|${c.text ?? ""}" && uptime - cardAt >= 0.7 {
           busy = "${c.k}|${c.text ?? ""}"
           busyN = 10 + i
           sentFor = busy
@@ -613,7 +624,7 @@ widget "comms-raven" {
       // tile's card ends its row of keys with the speak key (`rowMic`, 56 dp, about 7 characters of a key's label), and
       // while a take is on for it (`taking`) the take comes under that row.
       let talk = pinned && c.replied == null && !sentNow && (c.send ?? false)
-      let rowMic = compact && talk
+      let rowMic = compact && talk && micFits
       let speaks = !compact && talk
       let taking = rowMic && takeOn && voiceFor == cid
       let per = max(6, floor((rowMic ? wide - 7 : wide) / max(1, len(replies))) - 3)

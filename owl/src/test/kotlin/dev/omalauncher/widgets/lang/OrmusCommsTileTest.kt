@@ -82,6 +82,8 @@ class OrmusCommsTileTest {
             when {
                 name == "tileHeight" && height != null -> Num(height.toDouble())
                 name == "tileWidth" && width != null -> Num(width.toDouble())
+                // The phone's seconds (Omalauncher Ormus): long after any stamp of this test, so no wait holds a key.
+                name == "uptime" -> Num(1000.0)
                 else -> Null
             }
 

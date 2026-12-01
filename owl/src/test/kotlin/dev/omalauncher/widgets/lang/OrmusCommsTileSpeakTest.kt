@@ -357,6 +357,47 @@ class OrmusCommsTileSpeakTest {
         }
     }
 
+    // The seventh review (3fab9ea6): the speak key narrows the keys beside it, and a label that showed whole without it
+    // was cut with it, while one tap sends all of it. The key now joins the row only when every label still fits.
+    @Test fun theSpeakKeyNeverCutsAQuickReplysLabel() {
+        val one = """[{"n": 1, "label": "${"o".repeat(55)}"}]"""
+        val two = """[{"n": 1, "label": "${"f".repeat(33)}"}, {"n": 2, "label": "ok"}]"""
+        for (labels in listOf(one, two)) {
+            for (height in listOf(300, 600)) {
+                val t = tile(listOf(chat().replace(replies, labels)) + others, height = height)
+                val model = LayoutModel(t, program)
+                val h = model.hits(336, height - 24.0)
+                val keys = h.filter { Regex("^[1-9] ").containsMatchIn(it.label) }.map { it.label.substring(2) }
+                assertTrue("height $height: the keys show: ${t.lines(program.root)}", keys.isNotEmpty())
+                assertTrue("height $height: no label is cut: ${model.cuts}", keys.none { k -> model.cuts.any { it.endsWith(k) } })
+                assertEquals("height $height: the screen keeps its speak row", 1, t.voiceKeys(program.screen!!))
+            }
+        }
+    }
+
+    // The seventh review (3fab9ea6, older than the branch, one new path: a tap on the tile's take text opens the screen):
+    // the screen's quick replies and reactions, and the tile's after a swipe, wait 0.7 s after the card or the view changed.
+    @Test fun quickRepliesAndReactionsWaitSevenTenthsAfterTheScreenOpensOrTheCardTurns() {
+        val t = tile(listOf(chat(extra = """, "send": true, "sig": "3f9a1c2b", "react": ["👍"]""")) + others)
+        t.shown = Bool(true)
+        t.clock = 10.0
+        t.shown = Bool(false)
+        t.clock = 10.3
+        assertTrue("a quick reply on the screen 0.3 s after it opened", t.tap(program.screen!!, "1 On it.").none { it.startsWith("run") })
+        assertTrue("a reaction too", t.tap(program.screen!!, "👍").none { it.startsWith("run") })
+        t.clock = 10.8
+        assertEquals(1, t.tap(program.screen!!, "👍").count { it.startsWith("run") })
+        val u = tile()
+        u.clock = 20.0
+        u.set("dragX", Num(-100.0))
+        u.dragEnd(program.root, 0.0)
+        assertEquals("bbbbbbbbbbbb|later?", u.text("pick"))
+        u.clock = 20.3
+        assertTrue("the next card's quick reply 0.3 s after the swipe", u.tap(program.root, "1 On it.").none { it.startsWith("run") })
+        u.clock = 20.8
+        assertEquals(1, u.tap(program.root, "1 On it.").count { it.startsWith("run") })
+    }
+
     @Test fun neitherCardReadsTimeSoNeitherRunsAFrameClock() {
         assertFalse("comms", program.animated)
         assertFalse("needs", Compiler.compile(java.io.File("../app/src/main/assets/ormus/widgets/31-needs.owl").readText()).animated)
