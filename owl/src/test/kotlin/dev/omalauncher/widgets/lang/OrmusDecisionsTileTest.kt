@@ -449,6 +449,8 @@ class OrmusDecisionsTileTest {
                     assertTrue("$where: a second tap of a double tap would land on ${live.filter { it.meets(show) }}", live.none { it.meets(show) })
                     val speak = hits.single { it.label == "🎤 speak" }
                     assertFalse("$where: nor on the speak key: $speak", speak.meets(show))
+                    val deskKey = hits.single { it.label == desk }
+                    assertFalse("$where: nor on the desk key: $deskKey", deskKey.meets(show))
                 }
             }
         }
@@ -614,6 +616,8 @@ class OrmusDecisionsTileTest {
                     assertTrue("$where: a second tap would land on ${live.filter { it.meets(show) }}", live.none { it.meets(show) })
                     val speak = after.single { it.label == "🎤 speak" }
                     assertFalse("$where: nor on the speak key: $speak", speak.meets(show))
+                    val deskKey = after.single { it.label == desk }
+                    assertFalse("$where: nor on the desk key: $deskKey", deskKey.meets(show))
                     assertEquals("$where: the next key did not move when the keys went live", nextBefore, after.single { it.label == "next" })
                     t.tap(program.root, live.first().label)
                     assertEquals("$where: nor while one waits for sg", nextBefore, model.hits(width).single { it.label == "next" })
@@ -1092,6 +1096,61 @@ class OrmusDecisionsTileTest {
         assertEquals(0, (t.let("desk") as Lst).items.size)
         assertEquals(keyFirst, t.text("pick"))
         assertTrue((t.opacityOf(program.root, desk) ?: 1.0) < 1.0)
+    }
+
+    /**
+     * When sg cannot read one orchestrator's asks file (mid-edit, a JSON slip), the feed still answers, with that source in
+     * `unread` and none of its asks: its marks must stay (the review of 73ea119b measured them all wiped).
+     */
+    @Test fun aSourceSgCouldNotReadKeepsItsMarks() {
+        val t = deskTile(first, second)
+        t.tap(program.root, desk)
+        t.fire("f", Json.parse("""{"ok": true, "code": 200, "out": {"generated": ${(now - 10).toLong()}, "errors": 1, "unread": ["TMS"], "remarkable": [], "digests": [], "asks": []}}"""))
+        assertEquals("the TMS mark stays", 1, (t.let("desk") as Lst).items.size)
+        t.fire("f", feed(first, second))
+        assertEquals("and holds on the next good read", 1, (t.let("desk") as Lst).items.size)
+    }
+
+    /** A double tap on the desk key changes one mark, once: never on and off again, never two asks. */
+    @Test fun aDoubleTapOnTheDeskKeyChangesOneMarkOnce() {
+        val only = deskTile(first)
+        only.tap(program.root, desk)
+        only.clock = 5.2
+        // The key reads "back to the top" now: the second tap of the double tap lands on it.
+        only.tap(program.root, top)
+        assertEquals("the only ask stays marked", 1, (only.let("desk") as Lst).items.size)
+        val t = deskTile(first, second)
+        t.tap(program.root, desk)
+        t.clock = 7.0
+        t.tap(program.root, "next")
+        assertEquals(keyFirst, t.text("pick"))
+        t.clock = 9.0
+        t.tap(program.root, top)
+        t.clock = 9.2
+        t.tap(program.root, desk)
+        assertEquals("the mark is off and stays off", 0, (t.let("desk") as Lst).items.size)
+        assertEquals("the same ask on screen", keyFirst, t.text("pick"))
+    }
+
+    /** With one ask left, the desk key keeps its half of the row: a tap meant for next never lands on it. */
+    @Test fun theDeskKeyKeepsItsPlaceWithOneAskOrMore() {
+        for (width in listOf(324, 360, 376)) {
+            val one = LayoutModel(deskTile(first), program).hits(width).single { it.label == desk }
+            val two = LayoutModel(deskTile(first, second), program).hits(width).single { it.label == desk }
+            assertEquals("width $width", two, one)
+        }
+    }
+
+    /** Marking an ask shows the one after it (round to the first), as next does: one he skipped does not come back. */
+    @Test fun markingAnAskShowsTheOneAfterIt() {
+        val third = ask("d3", "Third?", "dddddddddddd")
+        val keyThird = "TMS|d3|dddddddddddd|0"
+        val t = tile(feed(first, second, third), pick = keySecond).also { it.clock = 5.0 }
+        t.tap(program.root, desk)
+        assertEquals(keyThird, t.text("pick"))
+        t.clock = 7.0
+        t.tap(program.root, desk)
+        assertEquals("from the last, round to the first", keyFirst, t.text("pick"))
     }
 
     @Test fun theDeskKeyNeverMeetsWhereTheShowKeyWas() {
