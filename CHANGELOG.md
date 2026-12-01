@@ -30,7 +30,8 @@ What this fork adds to the release below it; none of it is in the Play build.
   replies and reactions now also wait 0.7 s after the card turns, the screen opens, the card's replies change (a
   feed read that adds a reply to the same card moves its keys), the "show 1 · 2" key pins the card (a double tap on it
   sent quick reply 1), sg's answer to a send comes (or the card is freed after 30 s with none), the messages before
-  their last one come for the same card, or sg's answer line under the headline leaves; a tap on a row the change
+  their last one come or change for the same card, sg's answer line under the headline leaves, or (on the card's
+  screen) any read comes, since a read can shrink the list under the card; a tap on a row the change
   trigger missed counts as the change (a buzz, nothing sent). The card scrolls only during a take, so a long take is never cut and home's
   swipes are not taken otherwise.
 - An "at my desk" key on the decisions card, beside next (Ormus, 2026-11-30: "an option that allows me to mark it as a

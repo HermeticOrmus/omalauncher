@@ -488,6 +488,74 @@ class OrmusCommsTileSpeakTest {
         assertEquals(1, t.tap(program.root, came.label).count { it.startsWith("run") })
     }
 
+    // The review of dbf7077e (low, added by dbf7077e): `when rowShape != cardSeen` fires only as its condition turns true;
+    // one feed read changed the row twice (the card, then `on f` clearing sg's answer line), its own write of `cardSeen`
+    // came between, and it never fired again: the next card's first tap only buzzed. The engine runs an `on` for each value
+    // it sees (WidgetInstance: snapshotFlow, then fire when the value differs), so the row's trigger is an `on`. This host
+    // runs every trigger after each write, so it cannot show the stuck `when`; it pins the trigger's kind.
+    @Test fun theRowsTriggerIsAnOnSoTwoChangesInOneReadNeverLeaveItStuck() {
+        val t = tile()
+        val shape = t.let("rowShape")
+        val row = program.triggers.filter { it.kind == TriggerKind.ON && budget(t) { it.expr(Env.root(t)) } == shape }
+        assertEquals("one `on rowShape first`", listOf(true), row.map { it.first })
+        // A regression guard (it passes with the old `when` in this host too): a replied card leaves in one read and its
+        // answer line goes with it; the next card's first tap 0.8 s later sends.
+        val u = tile(height = 600)
+        u.clock = 2.0
+        u.tap(program.root, "1 On it.")
+        u.fire("sent", Str("""{"n": ${(u.let("sentMark") as Num).v.toLong()}, "r": {"ok": true, "outcome": "sent"}}"""))
+        u.clock = 10.0
+        u.fire("f", feed(others))
+        assertEquals("bbbbbbbbbbbb|later?", u.text("cardId"))
+        u.set("pick", Str("bbbbbbbbbbbb|later?"))
+        u.clock = 10.8
+        assertEquals("the first tap on the next card sends", 1, u.tap(program.root, "1 On it.").count { it.startsWith("run") })
+    }
+
+    private fun <T> budget(
+        t: TileHost,
+        f: () -> T,
+    ): T = t.budget.run { f() }
+
+    // The review of dbf7077e (low, measured with a probe): the screen draws the earlier messages with the chat's name, and
+    // `rowShape` held "them"; a read that renamed the same chat rewrapped them and moved key 2 with no wait.
+    @Test fun aNameThatChangesTheScreensEarlierLinesMakesItsKeysWait() {
+        val ctx = """, "send": true, "sig": "3f9a1c2b", "context": [{"me": false, "text": "${"palabra ".repeat(6).trim()}"}]"""
+        val t = tile(listOf(chat(extra = ctx)) + others)
+        t.shown = Bool(true)
+        val before = t.text("rowShape")
+        t.clock = 10.0
+        t.set("f", feed(listOf(chat(name = "Ana María de los Ángeles Pérez", extra = ctx)) + others))
+        assertEquals("the same card", card, t.text("cardId"))
+        assertTrue("the row changed with the name", before != t.text("rowShape"))
+        t.clock = 10.1
+        assertTrue("0.1 s after: nothing goes", t.tap(program.screen!!, "2 Yes.").none { it.startsWith("run") })
+        t.clock = 10.8
+        assertEquals(1, t.tap(program.screen!!, "2 Yes.").count { it.startsWith("run") })
+    }
+
+    // The review of dbf7077e (low): on the card's screen, scrolled to its end, a read that shrinks what is under the card
+    // pulls its keys down. While the tile is not in view, the keys wait 0.7 s after each read; on the tile in view, a read
+    // that changes nothing on the card adds no wait.
+    @Test fun onTheScreenTheKeysWaitAfterEachReadAndOnTheTileOnlyAfterAChange() {
+        val t = tile()
+        t.shown = Bool(true)
+        t.clock = 5.0
+        t.shown = Bool(false)
+        t.clock = 10.0
+        t.fire("f", feed(listOf(chat()) + others.take(1)))
+        t.clock = 10.1
+        assertTrue("on the screen, 0.1 s after a read: nothing goes", t.tap(program.screen!!, "1 On it.").none { it.startsWith("run") })
+        t.clock = 10.8
+        assertEquals(1, t.tap(program.screen!!, "1 On it.").count { it.startsWith("run") })
+        val u = tile()
+        u.shown = Bool(true)
+        u.clock = 20.0
+        u.fire("f", feed(listOf(chat()) + others))
+        u.clock = 20.1
+        assertEquals("on the tile in view, the same card after a read: it goes", 1, u.tap(program.root, "1 On it.").count { it.startsWith("run") })
+    }
+
     /** The key whose rectangle holds the middle of [old], as the renderer lays the tile out now. */
     private fun under(
         t: TileHost,

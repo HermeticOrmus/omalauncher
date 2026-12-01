@@ -95,7 +95,11 @@ widget "comms-clients" {
   // `cardSeen` is the last `rowShape` the trigger saw: another card, or replies that come or go for the same card (the
   // review of b4ee7549: a feed read adds labels to a card with none, and its keys came under a tap meant for the speak
   // key). The card's keys wait 0.7 s from it, and a take's send key too, as it moved with them.
-  when rowShape != cardSeen {
+  // An `on`, not a `when rowShape != cardSeen`: a `when` fires only as its condition turns true, and one feed read can
+  // change the row twice (the card, then `on f` clearing sg's answer line); with its own write of `cardSeen` between,
+  // it saw the condition stay true and never fired again, and the next card's first tap only buzzed (the review of
+  // dbf7077e). An `on` runs for each value it sees. `first`: the tile's first row is no change.
+  on rowShape first {
     if cardStarted {
       cardAt = uptime
       if voiceFor != "" && spoken != "" {
@@ -103,7 +107,7 @@ widget "comms-clients" {
       }
     }
     cardStarted = true
-    cardSeen = rowShape
+    cardSeen = value
   }
   // The waits count `uptime`, the phone's seconds, the same for the tile and its screen (`time` restarts with each
   // frame clock, so a stamp taken on one and a tap read on the other gave a wrong wait). The view changes (the screen
@@ -224,6 +228,13 @@ widget "comms-clients" {
     if voiceFor != "" && spoken != "" {
       spokeAt = uptime
     }
+    // On the card's screen (the tile is not in view), a read can shrink what is under the card (the stale line, a board's
+    // chat rows, an error line); scrolled to its end, the screen then pulls the card's keys down under the finger (the
+    // review of dbf7077e). Its keys wait 0.7 s after each read there. The tile's column never scrolls but in a take,
+    // when nothing is under the card.
+    if tileShown != true {
+      cardAt = uptime
+    }
     if pick == "" && len(ids) > 0 {
       pick = ids[0]
     }
@@ -295,7 +306,8 @@ widget "comms-clients" {
   // that leaves when its card does), the keys and the speak key move, and every key of the card waits 0.7 s, as after a
   // swipe (the review of 55bdeab7 measured both last ones).
   let headSaid = said != "" && busy == "" && saidFor != cardId
-  let cardContext = card == null ? "" : join((card.context ?? []).map(l => "${l.me ? "me" : "them"}: ${l.text}"), "\n")
+  // As the screen draws them: a name that changes rewraps the lines (the review of dbf7077e).
+  let cardContext = card == null ? "" : join((card.context ?? []).map(l => "${l.me ? "you" : card.group ? "them" : card.name}: ${l.text}"), "\n")
   let rowShape = "${cardId}|${pinned}|${headSaid}|${tileContext}|${cardContext}|${join(cardKeys.map(o => o.label), "\n")}|${cardMic}"
   let dots = !cardTaking && len(cards) > 1 && below - cardHeight - saidRows >= 40
   // Rows of the other waiting chats under the card; the last slot goes to the "+N more" line when they do not all fit.

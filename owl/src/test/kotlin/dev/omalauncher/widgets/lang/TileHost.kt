@@ -13,7 +13,7 @@ internal class TileHost(
     private val height: Int? = 600,
     private val width: Int? = 360,
     now: Double = 1_794_166_000.0,
-    /** Run the widget's `when` triggers as the engine does (once as their condition turns true); off by default so older tests keep their meaning. */
+    /** Run the widget's `when` triggers (once as their condition turns true) and its `on` triggers (on each change) as the engine does; off by default so older tests keep their meaning. */
     private val runWhen: Boolean = false,
 ) : Host {
     private val slots = Array<Value>(program.globals.size) { Null }
@@ -48,14 +48,22 @@ internal class TileHost(
         value: Value,
         old: Value = Null,
     ) {
-        write(slot(global), value)
-        val on = program.triggers.first { it.kind == TriggerKind.ON && it.expr(Env.root(this)) == value }
-        on.action.run(Env.root(this), listOf(value, old))
+        slots[slot(global)] = value
+        frame.clear()
+        val i = program.triggers.indexOfFirst { it.kind == TriggerKind.ON && it.expr(Env.root(this)) == value }
+        assertTrue("no `on $global` trigger", i >= 0)
+        // The engine saw this value: the host's own run of `on` triggers (see settle) does not run it a second time.
+        onWas[i] = value
+        program.triggers[i].action.run(Env.root(this), listOf(value, old))
+        settle()
     }
 
     override val budget = Budget()
 
     private val whenWas = HashMap<Int, Boolean>()
+
+    /** The last value each `on x` trigger saw (see settle). */
+    private val onWas = HashMap<Int, Value>()
     private var settling = false
 
     /**
@@ -76,6 +84,22 @@ internal class TileHost(
                         if (on && !was) {
                             t.action.run(Env.root(this), emptyList())
                             fired = true
+                        }
+                    } else if (t.kind == TriggerKind.ON && t.each == null && !t.dictation) {
+                        // The engine's `on x { }`: each time x changes, with (the value, the old one); null (loading) is no
+                        // change; `on x first` also runs for the first value. `on said.final` runs from dictated(), as the
+                        // engine runs it only as a dictation ends.
+                        val v = budget.run { t.expr(Env.root(this)) }
+                        if (v != Null) {
+                            val old = onWas[i]
+                            onWas[i] = v
+                            if (old != null && old != v) {
+                                t.action.run(Env.root(this), listOf(v, old))
+                                fired = true
+                            } else if (old == null && t.first) {
+                                t.action.run(Env.root(this), listOf(v, Null))
+                                fired = true
+                            }
                         }
                     }
                 }
