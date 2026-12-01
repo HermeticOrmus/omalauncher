@@ -47,7 +47,7 @@ widget "needs" {
       refresh()
     }
   }
-  let said =sent == null ? "" : sent.ok ? "answered" : sent.code == 409 ? "already closed" : sent.code == 403 ? "this phone may not answer" : sent.code == -1 ? "sg did not answer" : "refused: ${sent.out != null && sent.out.error != null ? sent.out.error : sent.code}"
+  let said = sent == null ? "" : sent.ok ? "answered" : sent.code == 409 ? "already closed" : sent.code == 403 ? "this phone may not answer" : sent.code == -1 ? "sg did not answer" : "refused: ${sent.out != null && sent.out.error != null ? sent.out.error : sent.code}"
 
   let listed = f != null && f.ok && f.out != null && f.out.asks != null
   // The store lists the open cards oldest first; the newest one is what he is likely being asked now.
