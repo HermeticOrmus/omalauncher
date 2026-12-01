@@ -1382,6 +1382,38 @@ class OrmusDecisionsTileTest {
         }
     }
 
+    /**
+     * "tap show again" comes, and the show tap takes it away: each moves the speak row, so the take's send key waits 0.7 s,
+     * and the show tap makes the mic wait too, so a double tap on show never starts a new take over the shown text.
+     */
+    @Test fun theShowLineAndTheShowTapMakeTheTakesKeysWait() {
+        val t = tile(feed(first))
+        speakTo(t, "ship it")
+        t.set("armedAt", Num(5000.0))
+        t.clock = 20.0
+        t.tap(program.root, "2 drop")
+        assertTrue("${t.lines(program.root)}", "tap show again" in t.lines(program.root))
+        t.clock = 20.3
+        assertTrue("0.3 s after the line came: ${t.actions}", t.tap(program.root, "send").none { it.startsWith("run") })
+        t.clock = 30.0
+        t.tap(program.root, "show 1 · 2")
+        t.clock = 30.3
+        assertTrue("0.3 s after the show tap: ${t.actions}", t.tap(program.root, "send").none { it.startsWith("run") })
+        assertTrue("nor the mic: ${t.actions}", t.tap(program.root, mic).none { it.startsWith("speech") })
+        assertEquals("the shown text stays", "ship it", t.text("spoken"))
+        t.clock = 30.8
+        assertEquals(1, t.tap(program.root, "send").count { it.startsWith("run") })
+    }
+
+    @Test fun aClockTickThatChangesNothingLeavesTheSendKeyLive() {
+        val t = tile(feed(first))
+        speakTo(t, "ship it")
+        t.clock = 20.0
+        t.fire("now", Num(now + 60))
+        t.clock = 20.3
+        assertEquals(1, t.tap(program.root, "send").count { it.startsWith("run") })
+    }
+
     @Test fun eachAnswerOfTheToolReadsAsForAChoiceAndASentTextClosesTheAsk() {
         for ((outcome, line) in mapOf("sent" to "sent", "changed" to "it changed: the new one is next", "gone" to "already answered or closed", "held" to "held: answer it in the terminal")) {
             val t = tile(feed(first, second))

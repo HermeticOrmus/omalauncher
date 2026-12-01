@@ -570,6 +570,15 @@ class OrmusCommsScreenTest {
         }
     }
 
+    @Test fun aClockTickThatChangesNothingLeavesTheSendKeyLive() {
+        val t = speaking()
+        speakTo(t, "mañana")
+        t.clock = 20.0
+        t.fire("now", Num(1_794_166_060.0))
+        t.clock = 20.3
+        assertEquals(1, t.tap(screen, "send").count { it.startsWith("run") })
+    }
+
     @Test fun noDrawingOfTheSpeakRowReadsTime() {
         for (name in listOf("idle", "listening", "text", "sending")) {
             val t = speaking()

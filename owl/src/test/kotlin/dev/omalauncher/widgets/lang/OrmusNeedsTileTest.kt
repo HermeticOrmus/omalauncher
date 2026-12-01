@@ -621,6 +621,42 @@ class OrmusNeedsTileTest {
         }
     }
 
+    /**
+     * The engine runs `on sent` only when `sent` goes from one answer to a different one: never for the first answer after
+     * the launcher starts (`sent` starts null), nor for an answer equal to the last one. Each answer must still make the
+     * take's send key wait (the review of 0c44bfac). `set` writes the answer as the engine does, with no `on` handler run.
+     */
+    @Test fun theFirstAnswerAndAnEqualOneMakeTheTakesSendKeyWaitAsTheEngineRunsThem() {
+        val failed = Json.parse("""{"code": -1, "ok": false, "out": null, "err": "timeout"}""")
+        val t = speakTile(newest)
+        speakTo(t, "use the tile")
+        for ((n, at) in listOf(1 to 20.0, 2 to 40.0)) {
+            t.clock = at - 1
+            t.tap(program.root, "1 tile")
+            t.clock = at
+            t.set("sent", failed)
+            assertTrue("answer $n: ${t.lines(program.root)}", "sg did not answer" in t.lines(program.root))
+            t.actions.clear()
+            t.clock = at + 0.3
+            t.tap(program.root, "send")
+            assertTrue("answer $n, 0.3 s after: ${t.actions}", posts(t).isEmpty())
+        }
+        t.clock = 40.8
+        t.tap(program.root, "send")
+        assertEquals(1, posts(t).size)
+    }
+
+    /** A clock tick that changes nothing on the card leaves the send key live: no silent dead time each minute. */
+    @Test fun aClockTickThatChangesNothingLeavesTheSendKeyLive() {
+        val t = speakTile(newest)
+        speakTo(t, "use the tile")
+        t.clock = 20.0
+        t.fire("now", Num(NOW + 60))
+        t.clock = 20.3
+        t.tap(program.root, "send")
+        assertEquals(1, posts(t).size)
+    }
+
     @Test fun aMicWithNothingToListenWithOrAnAnswerInFlightStartsNothing() {
         val off = speakTile(newest)
         off.hear("voice", available = false)
