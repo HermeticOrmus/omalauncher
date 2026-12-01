@@ -383,11 +383,13 @@ widget "decisions" {
         opacity: busy != "" || micBusy || micOff ? 0.45 : 1
         onTap: {
           let mic1 = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
+          // The clock restarted (the tile drawn anew, the screen opened again): time counts from that restart,
+          // which came after the stamp, so the wait counts from it too.
           if time < spokeAt {
-            spokeAt = time
+            spokeAt = 0
           }
           if time < cardAt {
-            cardAt = time
+            cardAt = 0
           }
           if listening {
             spokeAt = time
@@ -433,8 +435,10 @@ widget "decisions" {
               weight: 2
               onTap: {
                 let k2 = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
+                // The clock restarted (the tile drawn anew, the screen opened again): time counts from that restart,
+                // which came after the stamp, so the wait counts from it too.
                 if time < spokeAt {
-                  spokeAt = time
+                  spokeAt = 0
                 }
                 if busy == "" && !listening && !micBusy && voiceFor == k2 && k2 == pick && k2 == cardKey && c.sig != null && c.sig != "" && spoken != "" && len("Answer to ${c.id}: ${spoken}") <= 500 && match("Answer to ${c.id}: ${spoken}", replyBad) == null && match(spoken, replyBad) == null && time - spokeAt >= 0.7 {
                   busy = k2

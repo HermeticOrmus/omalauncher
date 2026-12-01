@@ -355,11 +355,13 @@ widget "comms-alqvimia" {
         opacity: busy != "" || micBusy || micOff ? 0.45 : 1
         onTap: {
           let me = "${c.k}|${c.text ?? ""}"
+          // The clock restarted (the tile drawn anew, the screen opened again): time counts from that restart,
+          // which came after the stamp, so the wait counts from it too.
           if time < spokeAt {
-            spokeAt = time
+            spokeAt = 0
           }
           if time < cardAt {
-            cardAt = time
+            cardAt = 0
           }
           if listening {
             spokeAt = time
@@ -407,8 +409,10 @@ widget "comms-alqvimia" {
             weight: 2
             onTap: {
               let me = "${c.k}|${c.text ?? ""}"
+              // The clock restarted (the tile drawn anew, the screen opened again): time counts from that restart,
+              // which came after the stamp, so the wait counts from it too.
               if time < spokeAt {
-                spokeAt = time
+                spokeAt = 0
               }
               if busy == "" && !listening && !micBusy && voiceFor == me && spoken != "" && pick == me && me == cardId && time - spokeAt >= 0.7 {
                 busy = me

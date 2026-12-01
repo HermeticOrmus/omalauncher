@@ -173,11 +173,13 @@ widget "needs" {
       VoiceKey {
         opacity: pending || micBusy || micOff ? 0.45 : 1
         onTap: {
+          // The clock restarted (the tile drawn anew, the screen opened again): time counts from that restart,
+          // which came after the stamp, so the wait counts from it too.
           if time < spokeAt {
-            spokeAt = time
+            spokeAt = 0
           }
           if time < cardAt {
-            cardAt = time
+            cardAt = 0
           }
           if listening {
             spokeAt = time
@@ -222,8 +224,10 @@ widget "needs" {
               fill: width
               weight: 2
               onTap: {
+                // The clock restarted (the tile drawn anew, the screen opened again): time counts from that restart,
+                // which came after the stamp, so the wait counts from it too.
                 if time < spokeAt {
-                  spokeAt = time
+                  spokeAt = 0
                 }
                 if !pending && !listening && !micBusy && pinned && voiceFor == c.id && c.id == pick && c.id == cardKey && spoken != "" && len(spoken) <= 4000 && !(sentFor == c.id && answered) && time - spokeAt >= 0.7 {
                   sentFor = c.id
