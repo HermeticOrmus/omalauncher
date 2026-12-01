@@ -425,6 +425,18 @@ class WidgetInstance(
     }
 
     /**
+     * A frame clock starts (a tile or a screen composed anew, which may wait covered before its first frame): `time`
+     * counts from its [start] from now on, as a parked clock's does, so a read before its first frame gets this clock's
+     * real seconds, not the last frame of a clock that is gone (the third review of the one-tap Needs you card: a card
+     * stamped then had its wait over at once).
+     */
+    fun startClock(start: Long) {
+        frameTime.doubleValue = 0.0
+        parkedTime = 0.0
+        parkedStart = start
+    }
+
+    /**
      * Suspends until something reads `time`: a `time` under an `if` that's false needs no frames.
      * [start] is the frame clock's start, in [System.nanoTime], so reads meanwhile get the real time.
      */

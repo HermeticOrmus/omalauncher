@@ -196,7 +196,12 @@ fun WidgetContent(
     val offscreen = LocalOffscreen.current
     LaunchedEffect(inst, homeCovered, offscreen) {
         if (offscreen) return@LaunchedEffect
-        snapshotFlow { !homeCovered() }.collect { inst.setShown(it) }
+        // Out of composition (the page dropped, another space) is out of view too, so coming back is a change.
+        try {
+            snapshotFlow { !homeCovered() }.collect { inst.setShown(it) }
+        } finally {
+            inst.setShown(false)
+        }
     }
     val density = LocalDensity.current.density
     if (program.animated) FrameClock(inst, LocalHomeCovered.current)
@@ -317,6 +322,7 @@ private fun FrameClock(
 ) {
     LaunchedEffect(inst, covered) {
         val start = withFrameNanos { it }
+        inst.startClock(start)
         var frame = 0L
         var unread = 0
         // When the next tick is due. A frame up to a quarter of a tick early takes it, so a 60 Hz screen ticks on each

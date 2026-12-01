@@ -83,7 +83,7 @@ away. They're `null` for a moment before the tile is laid out. A widget's own de
 `rows` or `cols` takes precedence.
 
 Omalauncher Ormus: `tileShown` is whether the tile is in view now: `false` while its home page is
-out of sight, or home is covered (the drawer, an app, the widget's own screen), `null` before it is
+out of sight or not composed, or home is covered (the drawer, the widget's own screen), `null` before it is
 drawn. Its sources keep running meanwhile: `when tileShown { ... }` runs each time it comes back
 into view, for a widget that must not act on what changed while nobody looked.
 

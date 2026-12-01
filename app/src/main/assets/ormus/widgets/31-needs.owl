@@ -138,7 +138,7 @@ widget "needs" {
   when listed {
     cardStarted = true
   }
-  // The tile comes back into view (its page, or home after the drawer or an app): the list may have put another card here
+  // The tile comes back into view (its page, or home after the drawer or its screen): the list may have put another card here
   // while nobody looked, and a tap now was aimed at what he saw before, so the keys wait 0.7 s from now too.
   when tileShown {
     cardAt = time
