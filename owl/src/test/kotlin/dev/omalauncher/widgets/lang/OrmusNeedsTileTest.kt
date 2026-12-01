@@ -221,9 +221,23 @@ class OrmusNeedsTileTest {
         t.clock = 10.0
         t.set("f", store(older))
         t.clock = 10.6
-        assertTrue("0.6 s after it came: the tap was meant for the card that left", t.posted("1 yes").isEmpty())
-        t.clock = 10.75
+        val early = t.tap(program.root, "1 yes")
+        assertTrue("0.6 s after it came: the tap was meant for the card that left: $early", early.none { it.startsWith("post") })
+        assertTrue("the phone buzzes, so he looks: $early", early.any { it.startsWith("haptic") })
+        t.clock = 11.0
+        assertTrue("the refused tap started the wait again", t.posted("1 yes").isEmpty())
+        t.clock = 11.75
         assertEquals(listOf("""post https://sg.tailb43a3a.ts.net/needs/api/asks/a1old/answer {"choice":["yes"],"via":"launcher"}"""), t.posted("1 yes"))
+    }
+
+    @Test fun aBurstOfTapsAfterACardCameNeverAnswersIt() {
+        val t = oneTap(older, newest)
+        t.clock = 10.0
+        t.set("f", store(older))
+        for (i in 1..12) {
+            t.clock = 10.0 + i * 0.3
+            assertTrue("tap $i, 0.3 s after the one before", t.posted("1 yes").isEmpty())
+        }
     }
 
     @Test fun aKeyWaitsSevenTenthsOfASecondAfterASwipeToAnotherCard() {
@@ -234,7 +248,7 @@ class OrmusNeedsTileTest {
         assertEquals("a1old", t.text("pick"))
         t.clock = 5.5
         assertTrue("a tap at the end of a flick sends nothing", t.posted("1 yes").isEmpty())
-        t.clock = 5.71
+        t.clock = 6.25
         assertEquals(1, t.posted("1 yes").size)
     }
 
@@ -246,13 +260,15 @@ class OrmusNeedsTileTest {
         // so the wait counts from the restart: never a key dead for good, never one live at once.
         t.clock = 0.1
         assertTrue("0.1 s after the restart", t.posted("1 yes").isEmpty())
-        t.clock = 0.8
+        t.clock = 0.9
         assertEquals(1, t.posted("1 yes").size)
     }
 
-    @Test fun aCardDoneHereOrElsewhereReadsTheListAgainAtOnce() {
+    // An answer that went (2xx) is read again by post() itself (WidgetInstance.kt: `if (ok) refresh()`); the card reads
+    // the list again for a card closed or gone elsewhere, which post() leaves alone.
+    @Test fun aCardClosedOrGoneElsewhereReadsTheListAgainAtOnce() {
         for ((reply, again) in listOf(
-            ok to true,
+            ok to false,
             """{"code": 409, "ok": false, "out": {"error": "this ask is answered"}, "err": ""}""" to true,
             """{"code": 404, "ok": false, "out": {"error": "no such ask"}, "err": ""}""" to true,
             """{"code": 403, "ok": false, "out": {"error": "this device may not answer"}, "err": ""}""" to false,
@@ -277,7 +293,7 @@ class OrmusNeedsTileTest {
         assertTrue("answered, in the headline: ${t.lines(program.root)}", "answered" in t.lines(program.root))
         t.clock = 2.8
         assertTrue("0.4 s after the next card came", t.posted("1 yes").isEmpty())
-        t.clock = 3.2
+        t.clock = 3.6
         assertEquals(listOf("""post https://sg.tailb43a3a.ts.net/needs/api/asks/a1old/answer {"choice":["yes"],"via":"launcher"}"""), t.posted("1 yes"))
     }
 

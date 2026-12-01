@@ -178,6 +178,45 @@ class OrmusCommsTileSpeakTest {
         assertEquals("live again once the take is gone", 1, t.tap(program.root, "1 On it.").count { it.startsWith("run") })
     }
 
+    // The review of 3b2ff1d4: a take that ends with nothing (a stop at once, or silence sg drops) keeps `voiceFor` and
+    // shows no key to dismiss it; the quick replies and the other chats must not stay held by it.
+    @Test fun aTakeThatEndsWithNoTextGivesBackTheQuickRepliesAndTheOtherChats() {
+        val t = tile(height = 600)
+        t.clock = 3.0
+        t.tap(program.root, mic)
+        t.hear("voice", listening = true)
+        t.clock = 5.0
+        t.tap(program.root, stop)
+        t.hear("voice", busy = true)
+        t.hear("voice")
+        assertEquals("the dictation still names the card", card, t.text("voiceFor"))
+        assertEquals("but no take is on", Bool(false), t.let("cardTaking"))
+        assertEquals("live", 1.0, t.opacityOf(program.root, "1 On it.")!!, 0.0)
+        assertTrue("the other chats are back: ${t.lines(program.root)}", "Ben" in t.lines(program.root))
+        assertEquals(1, t.tap(program.root, "1 On it.").count { it.startsWith("run") })
+    }
+
+    @Test fun theQuickRepliesAreHeldFromTheMicTapOnEvenBeforeTheSourceSaysItListensAndAStartThatNeverAnswersEndsWithTheMinute() {
+        val t = tile()
+        t.clock = 3.0
+        assertEquals(listOf("speech start"), t.tap(program.root, mic))
+        assertTrue("held at once", t.tap(program.root, "1 On it.").none { it.startsWith("run") })
+        t.fire("now", Num(1_794_166_060.0))
+        assertEquals("the minute's clock frees them", 1, t.tap(program.root, "1 On it.").count { it.startsWith("run") })
+    }
+
+    @Test fun theTilesCardScrollsOnlyWhileATakeIsOn() {
+        // A tile shorter than the card needs: idle, what does not fit is cut as before, never put in a column that scrolls
+        // (and would take home's vertical swipes); during a take, the column scrolls.
+        val t = tile(height = 200)
+        val model = LayoutModel(t, program)
+        model.hits(336, 176.0)
+        assertTrue("idle: nothing scrolls: ${model.hidden}", model.hidden.isEmpty())
+        speakTo(t, "palabra ".repeat(30).trim())
+        model.hits(336, 176.0)
+        assertTrue("during a take its send key is reached by scrolling: ${model.hidden}", "send" in model.hidden)
+    }
+
     @Test fun theOtherChatsComeBackWhenTheTakeEnds() {
         val t = tile(height = 600)
         assertTrue("${t.lines(program.root)}", "Ben" in t.lines(program.root))

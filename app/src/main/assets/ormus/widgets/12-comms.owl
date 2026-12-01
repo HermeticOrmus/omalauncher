@@ -62,6 +62,16 @@ widget "comms" {
   let listening = get(heard, "listening", false) == true
   let micBusy = get(heard, "busy", false) == true
   let micOff = get(heard, "available", true) == false
+  // A take is on while it listens, sg works on it, its text waits for send, or its failure line shows. A take that ends
+  // with nothing (stopped at once, or silence sg drops) keeps `voiceFor` but is not on: what a take holds on the tile
+  // (the quick replies beside the key, the other chats' room) comes back then, with nothing on screen to dismiss.
+  // `starting`: the mic key was tapped and the voice source has not said yet that it listens (the recorder starting, the
+  // mic permission asked); the source's first word clears it, and so does the minute's clock, so it holds nothing for good.
+  state starting = false
+  let takeOn = voiceFor != "" && (starting || listening || micBusy || spoken != "" || get(heard, "error", null) != null)
+  when starting && (listening || micBusy || get(heard, "error", null) != null) {
+    starting = false
+  }
   // Anything that can change the card while a take is shown (a feed read, a send's answer, a tick that frees a send) makes the take's
   // send key wait 0.7 s from then, as after the text: the card can grow or shrink above the speak row under the same
   // card, and the send key moves with it.
@@ -127,6 +137,7 @@ widget "comms" {
   // A reply whose answer never comes (the shell died, the run timed out without a word) would keep every key dead:
   // after half a minute the next tick of the clock frees the card and says to check the chat.
   on now {
+    starting = false
     if busy != "" && now - busyAt >= 30 {
       if voiceFor != "" && spoken != "" {
         spokeAt = time
@@ -211,7 +222,7 @@ widget "comms" {
   // share 7 characters less. While a take is on for it (`cardTaking`), the other chats and the dots give their room to
   // the take, which comes under that row.
   let cardMic = card != null && pinned && card.replied == null && !cardSent && (card.send ?? false)
-  let cardTaking = cardMic && voiceFor != "" && voiceFor == cardId
+  let cardTaking = cardMic && takeOn && voiceFor == cardId
   let keysWide = cardMic ? wide - 7 : wide
   let cardPer = max(6, floor(keysWide / max(1, len(cardKeys))) - 3)
   let cardShort = len(cardKeys) <= 3 && all(cardKeys, o => len(o.label) + 2 <= cardPer)
@@ -314,7 +325,7 @@ widget "comms" {
       fill: width
       onTap: {
         // Only on the card he picked: a feed read can put another chat here before the next draw.
-        if busy == "" && pick == "${c.k}|${c.text ?? ""}" && !(held && voiceFor == "${c.k}|${c.text ?? ""}") {
+        if busy == "" && pick == "${c.k}|${c.text ?? ""}" && !(held && takeOn && voiceFor == "${c.k}|${c.text ?? ""}") {
           busy = "${c.k}|${c.text ?? ""}"
           busyN = n
           sentFor = busy
@@ -325,7 +336,7 @@ widget "comms" {
           sent = run("r=$(printf %s ${sh(toJson(merge({k: c.k, n: n, label: o.label}, c.sig != null ? {sig: c.sig} : {})))} | ssh -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 sg projects/ormus-feeds/bin/reply -); x=$?; [ -n \"$r\" ] || r=null; printf '{\"n\":%s,\"r\":%s,\"x\":%s}' ${sentMark} \"$r\" $x")
         }
       }
-      Key { word: busy == "${c.k}|${c.text ?? ""}" && busyN == n ? "…" : "${n} ${o.label}"; strong: strong; dim: (busy != "" && !(busy == "${c.k}|${c.text ?? ""}" && busyN == n)) || (held && voiceFor == "${c.k}|${c.text ?? ""}") }
+      Key { word: busy == "${c.k}|${c.text ?? ""}" && busyN == n ? "…" : "${n} ${o.label}"; strong: strong; dim: (busy != "" && !(busy == "${c.k}|${c.text ?? ""}" && busyN == n)) || (held && takeOn && voiceFor == "${c.k}|${c.text ?? ""}") }
     }
   }
 
@@ -373,6 +384,7 @@ widget "comms" {
         } else if busy == "" && !micBusy && !micOff && me == pick && me == cardId && time - spokeAt >= 0.7 && time - cardAt >= 0.7 {
           voiceFor = me
           spoken = ""
+          starting = true
           speech("start")
         }
       }
@@ -575,7 +587,7 @@ widget "comms" {
       let talk = pinned && c.replied == null && !sentNow && (c.send ?? false)
       let rowMic = compact && talk
       let speaks = !compact && talk
-      let taking = rowMic && voiceFor == cid
+      let taking = rowMic && takeOn && voiceFor == cid
       let per = max(6, floor((rowMic ? wide - 7 : wide) / max(1, len(replies))) - 3)
       // On a short tile (`compact` and not `tall`) the meta line folds into the header row, the keys go side by side
       // (a label wraps once), and sg's answer takes the place of their last line. A label that does not fit two
@@ -779,12 +791,13 @@ widget "comms" {
       Headline { compact: true }
       // The card and the other chats scroll inside the room under the headline, as the Needs you card does: a take's
       // whole text can be taller than a tile, and it is never cut with its send key under it. The measured heights above
-      // keep them inside the room otherwise, so the column takes a vertical drag only while a take overflows it. Keyed by
-      // the card, so a new card opens at its top.
+      // keep them inside the room otherwise. Keyed by
+      // the card, so a new card opens at its top. It scrolls only while a take is on: otherwise an estimate a few dp off
+      // (a larger font) would turn its scroll on and take home's vertical swipes; then the tile is cut as before.
       for k in [cardId] key k {
         Column {
           weight: 1
-          scroll: true
+          scroll: cardTaking
           gap: 6
           if card != null {
             Cards { compact: true }
