@@ -670,6 +670,16 @@ class OrmusNeedsTileTest {
         }
     }
 
+    @Test fun afterAClockRestartTheMicWorksOnTheFirstTapOnceSevenTenthsOfASecondHavePassed() {
+        for ((at, starts) in listOf(0.3 to false, 3.0 to true)) {
+            val t = speakTile(older, newest)
+            t.clock = 500.0
+            t.set("pick", Str("a1old"))
+            t.clock = at
+            assertEquals("$at s after a restart: ${t.actions}", starts, t.tap(program.root, mic).any { it.startsWith("speech start") })
+        }
+    }
+
     @Test fun aMicWithNothingToListenWithOrAnAnswerInFlightStartsNothing() {
         val off = speakTile(newest)
         off.hear("voice", available = false)

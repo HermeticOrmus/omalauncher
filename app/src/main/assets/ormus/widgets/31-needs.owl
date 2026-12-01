@@ -173,7 +173,7 @@ widget "needs" {
       VoiceKey {
         opacity: pending || micBusy || micOff ? 0.45 : 1
         onTap: {
-          // The clock restarted (the tile drawn anew, the screen opened again): time counts from that restart,
+          // The clock restarted (the tile drawn anew): time counts from that restart,
           // which came after the stamp, so the wait counts from it too.
           if time < spokeAt {
             spokeAt = 0
@@ -224,7 +224,7 @@ widget "needs" {
               fill: width
               weight: 2
               onTap: {
-                // The clock restarted (the tile drawn anew, the screen opened again): time counts from that restart,
+                // The clock restarted (the tile drawn anew): time counts from that restart,
                 // which came after the stamp, so the wait counts from it too.
                 if time < spokeAt {
                   spokeAt = 0

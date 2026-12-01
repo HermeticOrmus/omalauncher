@@ -42,6 +42,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.omalauncher.R
+import dev.omalauncher.ui.home.LocalOffscreen
 import dev.omalauncher.ui.LauncherStyle
 import dev.omalauncher.ui.Palette
 import dev.omalauncher.voice.VoiceKeyBars
@@ -71,16 +72,20 @@ internal fun VoiceKeyNode(
     mod: Modifier,
 ) {
     val state = inst.voiceKeyState()
-    DisposableEffect(inst) {
-        inst.voiceKeyShown()
-        onDispose { inst.voiceKeyGone() }
+    // A preview draws the live instance on a display nobody sees: its key is no key on his screen, so it neither counts
+    // as shown (it would keep a take on after his own key left) nor follows sight.
+    val offscreen = LocalOffscreen.current
+    DisposableEffect(inst, offscreen) {
+        if (!offscreen) inst.voiceKeyShown()
+        onDispose { if (!offscreen) inst.voiceKeyGone() }
     }
     val hidden = LocalScreenNodesHidden.current ?: LocalHomeCovered.current
     val sight = remember(inst) { VoiceKeySight() }
     // Whether any of the key shows: its bounds clipped by the columns around it (a card that grew under a feed read can
     // push it out of a scrolling column's view).
     var inView by remember { mutableStateOf(true) }
-    LaunchedEffect(inst, hidden) {
+    LaunchedEffect(inst, hidden, offscreen) {
+        if (offscreen) return@LaunchedEffect
         snapshotFlow { hidden() || !inView }.collect { if (sight.hidden(it)) inst.voiceKeyHidden() }
     }
     val description =
