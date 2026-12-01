@@ -19,9 +19,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -31,6 +33,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -57,7 +61,8 @@ import dev.omalauncher.widgets.runtime.WidgetInstance
  *
  * When the last voice key of the widget leaves the screen (Back closes it, an answer takes the card away), the widget's
  * take ends: a microphone with no key to stop it must not stay on. When a key still composed goes out of sight (its home
- * page swiped away, its screen hidden), a take still recording stops as his stop tap would, and its text waits on the card. A screen reader reads what the key does now, as
+ * page swiped away, its screen hidden, or scrolled out of its column's view), a take still recording stops as his stop
+ * tap would, and its text waits on the card. A screen reader reads what the key does now, as
  * Mercurio's key says it.
  */
 @Composable
@@ -72,8 +77,11 @@ internal fun VoiceKeyNode(
     }
     val hidden = LocalScreenNodesHidden.current ?: LocalHomeCovered.current
     val sight = remember(inst) { VoiceKeySight() }
+    // Whether any of the key shows: its bounds clipped by the columns around it (a card that grew under a feed read can
+    // push it out of a scrolling column's view).
+    var inView by remember { mutableStateOf(true) }
     LaunchedEffect(inst, hidden) {
-        snapshotFlow { hidden() }.collect { if (sight.hidden(it)) inst.voiceKeyHidden() }
+        snapshotFlow { hidden() || !inView }.collect { if (sight.hidden(it)) inst.voiceKeyHidden() }
     }
     val description =
         stringResource(
@@ -90,6 +98,7 @@ internal fun VoiceKeyNode(
             .size(width = 48.dp, height = 46.dp)
             .background(if (state == VoiceKeyState.IDLE) Palette.foreground.copy(alpha = 0.09f) else Palette.background, shape)
             .border(1.dp, if (state == VoiceKeyState.LISTENING) gold else Palette.border, shape)
+            .onGloballyPositioned { inView = !it.boundsInWindow().isEmpty }
             .semantics {
                 contentDescription = description
                 role = Role.Button
