@@ -39,13 +39,18 @@ class OrmusCommsTileSpeakTest {
         )
 
     /**
-     * The tile, its first card picked. 300 dp is about Saturn's 5x4 tile (inferred from its grid: 5 columns on 411 dp,
-     * 10 rows of about 78 dp), where the card folds; 600 is a tall tile, where it does not.
+     * The tile, its first card picked, in view (`tileShown` true, as on the phone: the review of 85f1baab found that with
+     * it null every feed read stamped the wait through `on f`, so tests of `rowShape` passed with it cut down). 300 dp
+     * is about Saturn's 5x4 tile (inferred from its grid: 5 columns on 411 dp, 10 rows of about 78 dp), where the card
+     * folds; 600 is a tall tile, where it does not.
      */
     private fun tile(
         rows: List<String> = listOf(chat()) + others,
         height: Int = 300,
-    ) = TileHost(program, feed(rows), height = height, runWhen = true).also { it.set("pick", Str(card)) }
+    ) = TileHost(program, feed(rows), height = height, runWhen = true).also {
+        it.set("pick", Str(card))
+        it.shown = Bool(true)
+    }
 
     /** What the renderer lays out inside the tile's padding (12 dp a side). */
     private fun hits(

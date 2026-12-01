@@ -13,7 +13,12 @@ internal class TileHost(
     private val height: Int? = 600,
     private val width: Int? = 360,
     now: Double = 1_794_166_000.0,
-    /** Run the widget's `when` triggers (once as their condition turns true) and its `on` triggers (on each change) as the engine does; off by default so older tests keep their meaning. */
+    /**
+     * Run the widget's `when` triggers (once as their condition turns true) and its `on` triggers (on each change) as the
+     * engine does; off by default so older tests keep their meaning. With it on, `set` of a source runs its `on` too, and
+     * `tileShown` is null until [shown] is set: a widget that reads `tileShown` in a trigger needs [shown] set to test the
+     * tile in view.
+     */
     private val runWhen: Boolean = false,
 ) : Host {
     private val slots = Array<Value>(program.globals.size) { Null }

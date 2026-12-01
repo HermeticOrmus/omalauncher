@@ -98,7 +98,7 @@ widget "comms-raven" {
   // An `on`, not a `when rowShape != cardSeen`: a `when` fires only as its condition turns true, and one feed read can
   // change the row twice (the card, then `on f` clearing sg's answer line); with its own write of `cardSeen` between,
   // it saw the condition stay true and never fired again, and the next card's first tap only buzzed (the review of
-  // dbf7077e). An `on` runs for each value it sees. `first`: the tile's first row is no change.
+  // dbf7077e). An `on` runs for each value it sees. `first`: the tile's first row (empty, before the feed came) is no change; the first card that comes is one.
   on rowShape first {
     if cardStarted {
       cardAt = uptime
