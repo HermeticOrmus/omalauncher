@@ -320,6 +320,20 @@ class OrmusCommsTileSpeakTest {
         assertEquals(1, t.tap(program.root, "send").count { it.startsWith("run") })
     }
 
+    // The fifth review (45bab7c2): the card-change trigger of the comms card can miss a change as the needs one could; a mic
+    // tap on a card it did not see is the change (a buzz, nothing started), so the wait after a card change holds.
+    @Test fun aMicTapOnACardTheTriggerMissedStartsNothingAndStartsTheWait() {
+        val t = TileHost(program, feed(listOf(chat()) + others), height = 300, runWhen = false)
+        t.set("pick", Str(card))
+        t.set("cardSeen", Str("gone"))
+        t.clock = 10.0
+        val first = t.tap(program.root, mic)
+        assertTrue("a buzz, no speech: $first", first.any { it.startsWith("haptic") } && first.none { it.startsWith("speech") })
+        assertEquals(card, t.text("cardSeen"))
+        t.clock = 10.8
+        assertEquals(listOf("speech start"), t.tap(program.root, mic))
+    }
+
     @Test fun neitherCardReadsTimeSoNeitherRunsAFrameClock() {
         assertFalse("comms", program.animated)
         assertFalse("needs", Compiler.compile(java.io.File("../app/src/main/assets/ormus/widgets/31-needs.owl").readText()).animated)

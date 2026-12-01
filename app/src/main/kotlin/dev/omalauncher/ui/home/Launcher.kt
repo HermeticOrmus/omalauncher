@@ -140,7 +140,8 @@ private fun DesktopScreen(
     }
     // A face runs under them, so their bands make way for it.
     if (!state.faceShowing) SystemBarFrames()
-    val covered = remember(state) { { state.homeCovered || runtime.widgets.openScreen != null } }
+    // A swipe-down panel pulled all the way is opaque over home too (its own widget draws as a screen, with its own flag).
+    val covered = remember(state) { { state.homeCovered || runtime.widgets.openScreen != null || (state.pulled != null && state.pull.value > 0.99f) } }
     // What frosted nodes blur: the background drawn above, or by our live wallpaper, slid as far as the pages.
     val backdrop = remember(runtime, state) { Backdrop({ runtime.themes.background }, { state.wallpaperOffset }) }
     CompositionLocalProvider(LocalHomeCovered provides covered, LocalBackdrop provides backdrop) {

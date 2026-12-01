@@ -63,6 +63,7 @@ import androidx.compose.runtime.referentialEqualityPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.runtime.withFrameNanos
@@ -152,6 +153,12 @@ import kotlin.math.max
 import kotlin.math.min
 import dev.omalauncher.widgets.lang.textOrNull
 
+/** Whether a home tile is in view (`tileShown`): home not covered and the launcher's window focused. */
+internal fun tileInView(
+    homeCovered: Boolean,
+    windowFocused: Boolean,
+) = !homeCovered && windowFocused
+
 /** Whether the home screen is hidden (drawer, full-screen panel); animated widgets stop ticking while it is. */
 val LocalHomeCovered = staticCompositionLocalOf<() -> Boolean> { { false } }
 
@@ -190,15 +197,17 @@ fun WidgetContent(
 ) {
     val program = inst.program
     SideEffect { inst.setTile(cells?.first, cells?.second, null, null) }
-    // `tileShown`: whether this tile is in view (its page showing, home not covered). Not from a preview's copy, which
-    // would say the widget is in view while its real tile is not.
+    // `tileShown`: whether this tile is in view (its page showing, home not covered, the launcher's window focused: the
+    // notification shade, another app or the lock screen take the focus). Not from a preview's copy, which would say the
+    // widget is in view while its real tile is not.
     val homeCovered = LocalHomeCovered.current
     val offscreen = LocalOffscreen.current
-    LaunchedEffect(inst, homeCovered, offscreen) {
+    val window = LocalWindowInfo.current
+    LaunchedEffect(inst, homeCovered, offscreen, window) {
         if (offscreen) return@LaunchedEffect
         // Out of composition (the page dropped, another space) is out of view too, so coming back is a change.
         try {
-            snapshotFlow { !homeCovered() }.collect { inst.setShown(it) }
+            snapshotFlow { tileInView(homeCovered(), window.isWindowFocused) }.collect { inst.setShown(it) }
         } finally {
             inst.setShown(false)
         }

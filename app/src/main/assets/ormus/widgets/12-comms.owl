@@ -389,6 +389,12 @@ widget "comms" {
         if listening {
           spokeAt = uptime
           speech("stop")
+        } else if me == cardId && cardSeen != cardId {
+          // The card-change trigger missed this card (its flow saw no change): this tap is the change. It starts the
+          // wait and buzzes, and starts nothing, so the wait after a card change always holds.
+          cardSeen = cardId
+          cardAt = uptime
+          haptic()
         } else if busy == "" && !micBusy && !micOff && me == pick && me == cardId && uptime - spokeAt >= 0.7 && uptime - cardAt >= 0.7 {
           voiceFor = me
           spoken = ""
