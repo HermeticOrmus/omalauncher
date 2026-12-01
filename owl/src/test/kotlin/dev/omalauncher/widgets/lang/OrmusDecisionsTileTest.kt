@@ -1010,6 +1010,90 @@ class OrmusDecisionsTileTest {
         assertNotEquals("a failure stands out", t.colorOfText(program.root, line(events(300 to false)).single()), ok.colorOfText(program.root, line(events(300 to true)).single()))
     }
 
+    // At my desk (Ormus, 2026-11-30: "an option that allows me to mark it as a blockage I can only do at my computer so it
+    // doesnt keep coming back as the first option"): a key on the card marks the ask, which goes to the end of the order
+    // until he takes the mark off or the ask changes. The mark lives on the phone, kept across restarts; nothing is sent.
+    private val desk = "at my desk"
+    private val top = "back to the top"
+
+    private fun deskTile(vararg asks: String) = tile(feed(*asks)).also { it.clock = 5.0 }
+
+    @Test fun theDeskKeyPutsTheAskLastAndShowsTheNextOneAndSendsNothing() {
+        val t = deskTile(first, second)
+        val taps = t.tap(program.root, desk)
+        assertTrue("nothing sent: $taps", taps.none { it.startsWith("run") || it.startsWith("post") })
+        assertEquals("the next ask is on the card", keySecond, t.text("pick"))
+        val lines = t.lines(program.root)
+        assertTrue("$lines", "Which host runs the replay?" in lines && "Ship the ledger first?" !in lines)
+        assertTrue("the headline counts what still waits, the status how many wait at the desk: $lines", "1 waits on you" in lines && "1 at your desk" in lines)
+        t.tap(program.root, "next")
+        val back = t.lines(program.root)
+        assertTrue("the marked ask comes after the others, and says so: $back", "Ship the ledger first?" in back && "at your desk" in back && t.hasKey(program.root, top))
+    }
+
+    @Test fun aMarkedAskIsLastOnEveryReadUntilBackToTheTop() {
+        val t = deskTile(first, second)
+        t.tap(program.root, desk)
+        // A new tile reading the same feed with the mark kept (a restart): the unmarked ask is first.
+        val u = tile(feed(first, second), pick = null).also { it.set("desk", t.let("desk")) }
+        assertEquals("Which host runs the replay?", u.lines(program.root).first { it.endsWith("?") })
+        u.set("pick", Str(keyFirst))
+        u.clock = 5.0
+        u.tap(program.root, top)
+        assertEquals("the mark is off", 0, (u.let("desk") as Lst).items.size)
+        val v = tile(feed(first, second), pick = null).also { it.set("desk", u.let("desk")) }
+        assertEquals("Ship the ledger first?", v.lines(program.root).first { it.endsWith("?") })
+    }
+
+    @Test fun theMarkIsKeptAcrossRestarts() {
+        val g = program.globals.single { it.name == "desk" }
+        assertTrue("desk is a persist state: $g", g is Global.State && g.persist)
+    }
+
+    /** The mark holds the ask's signature: an agent that changes the ask puts it back at the top. */
+    @Test fun anAskThatChangedComesBackToTheTop() {
+        val t = deskTile(first, second)
+        t.tap(program.root, desk)
+        val changed = ask("d1", "Ship the ledger first, with the audit?", "cccccccccccc", recommended = 2)
+        val u = tile(feed(changed, second), pick = null).also { it.set("desk", t.let("desk")) }
+        assertEquals("Ship the ledger first, with the audit?", u.lines(program.root).first { it.endsWith("?") })
+    }
+
+    /** A second tap of a double tap lands on the next ask's desk key: it must not mark that one too. */
+    @Test fun aDoubleTapOnTheDeskKeyMarksOneAsk() {
+        val t = deskTile(first, second, ask("d3", "Third?", "dddddddddddd"))
+        t.tap(program.root, desk)
+        t.clock = 5.2
+        t.tap(program.root, desk)
+        assertEquals("one mark: ${t.let("desk")}", 1, (t.let("desk") as Lst).items.size)
+        t.clock = 6.0
+        t.tap(program.root, desk)
+        assertEquals(2, (t.let("desk") as Lst).items.size)
+    }
+
+    @Test fun aMarkForAnAskThatIsGoneIsDroppedOnTheNextRead() {
+        val t = deskTile(first, second)
+        t.tap(program.root, desk)
+        t.fire("f", feed(second))
+        assertEquals(0, (t.let("desk") as Lst).items.size)
+        // A read that fails keeps the marks: no list is not an empty list.
+        val u = deskTile(first, second)
+        u.tap(program.root, desk)
+        u.fire("f", Json.parse("""{"ok": false, "code": 0, "out": null}"""))
+        assertEquals(1, (u.let("desk") as Lst).items.size)
+    }
+
+    @Test fun theDeskKeyNeverMeetsWhereTheShowKeyWas() {
+        for (width in listOf(324, 376)) {
+            val t = tile(feed(first, second), pick = null, width = width)
+            val model = LayoutModel(t, program)
+            val show = model.hits(width).single { it.label.startsWith("show") }
+            t.tap(program.root, show.label)
+            val key = model.hits(width).single { it.label == desk }
+            assertFalse("width $width: $key $show", key.meets(show))
+        }
+    }
+
     // The speak row (Ormus, 2026-11-30: "add another option for all cards where I can speak into it"): a key that starts
     // the launcher's own dictation for the ask on screen, the whole text shown, and a send key that only his tap works.
     // sg's decide tool takes {src, id, sig, text} (ormus-feeds PR #44) and answers as for a choice.
