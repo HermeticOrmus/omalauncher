@@ -505,7 +505,10 @@ class OrmusNeedsTileTest {
         val lines = t.lines(program.root)
         assertTrue("one line, on the card: $lines", "already closed" in lines)
         assertTrue("his words stay and the send key is live again: $lines", "use the tile" in lines && t.hasKey(program.root, "send"))
-        t.fire("sent", Json.parse(ok))
+        // He sends again (each tap writes null first, as on the phone), and this time the store takes it.
+        t.clock = 7.0
+        assertEquals(1, t.tap(program.root, "send").count { it.startsWith("post") })
+        t.set("sent", Json.parse(ok))
         assertTrue("answered: ${t.lines(program.root)}", "answered" in t.lines(program.root))
         assertFalse("the words and the row are gone: ${t.lines(program.root)}", "use the tile" in t.lines(program.root) || t.hasKey(program.root, "send") || t.hasKey(program.root, mic))
         assertEquals("", t.text("spoken"))
@@ -518,7 +521,7 @@ class OrmusNeedsTileTest {
         t.hear("voice", listening = true, text = "so far")
         assertEquals(1, t.tap(program.root, "1 tile").count { it.startsWith("post") })
         t.actions.clear()
-        t.fire("sent", Json.parse(ok))
+        t.set("sent", Json.parse(ok))
         assertTrue("the mic goes off with the card's keys: ${t.actions}", "speech cancel" in t.actions)
         assertEquals("", t.text("voiceFor"))
         val u = speakTile(newest)
@@ -526,7 +529,7 @@ class OrmusNeedsTileTest {
         u.hear("voice", listening = true, text = "so far")
         u.tap(program.root, "1 tile")
         u.actions.clear()
-        u.fire("sent", Json.parse("""{"code": 409, "ok": false, "out": {"error": "this ask is answered"}, "err": ""}"""))
+        u.set("sent", Json.parse("""{"code": 409, "ok": false, "out": {"error": "this ask is answered"}, "err": ""}"""))
         assertFalse("an answer that did not go keeps the take: ${u.actions}", "speech cancel" in u.actions)
         assertEquals("c3new", u.text("voiceFor"))
     }
@@ -594,7 +597,7 @@ class OrmusNeedsTileTest {
         t.tap(program.root, mic)
         t.hear("voice", listening = true, text = "so far")
         t.actions.clear()
-        t.fire("sent", Json.parse("""{"code": 200, "ok": true, "out": {"id": "a1old", "state": "answered", "via": "launcher"}, "err": ""}"""))
+        t.set("sent", Json.parse("""{"code": 200, "ok": true, "out": {"id": "a1old", "state": "answered", "via": "launcher"}, "err": ""}"""))
         assertFalse("${t.actions}", "speech cancel" in t.actions)
         assertEquals("c3new", t.text("voiceFor"))
     }
@@ -609,7 +612,7 @@ class OrmusNeedsTileTest {
                 t.fire("f", store(newest.replace("Measured: a tile can answer.", "Measured: a tile can answer, and a longer context now.")))
             } else {
                 t.tap(program.root, "1 tile")
-                t.fire("sent", Json.parse("""{"code": 409, "ok": false, "out": {"error": "this ask is answered"}, "err": ""}"""))
+                t.set("sent", Json.parse("""{"code": 409, "ok": false, "out": {"error": "this ask is answered"}, "err": ""}"""))
             }
             t.actions.clear()
             t.clock = 20.3

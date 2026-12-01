@@ -25,11 +25,13 @@ widget "needs" {
   let fresh = now == null || now - sentTime < 120
   let pending = sentFor != "" && sent == null && fresh
   let answered = sent != null && sent.ok
-  on sent {
+  // Each answer, as it comes: every tap writes null first, so this runs for the first answer after a start and for one
+  // equal to the last, where an `on sent` would not (the engine runs `on` only for a change between two answers).
+  when sent != null {
     if voiceFor != "" && spoken != "" {
       spokeAt = time
     }
-    if value != null && value.ok {
+    if sent.ok {
       haptic()
       // The card is answered and its speak key goes: a take still on for it ends here (an option tapped while the mic
       // was on). A late answer for another card (the clock freed the keys) leaves a take on this one alone.
@@ -81,7 +83,7 @@ widget "needs" {
   let micOff = get(heard, "available", true) == false
   // The card on screen with live controls: the picked one, by its id.
   let cardKey = card == null || !pinned ? "" : card.id
-  // Anything that can change the card while a take is shown (a feed read, a send's answer, a clock tick) makes the take's
+  // Anything that can change the card while a take is shown (a feed read, an answer, a tick that ends a wait) makes the take's
   // send key wait 0.7 s from then, as after the text: the card can grow or shrink above the speak row under the same
   // card, and the send key moves with it.
   on f {
@@ -89,8 +91,9 @@ widget "needs" {
       spokeAt = time
     }
   }
+  // A tick can end an answer's wait (two minutes): its key's label changes, so the take's send key waits.
   on now {
-    if voiceFor != "" && spoken != "" {
+    if voiceFor != "" && spoken != "" && sentFor != "" && sent == null {
       spokeAt = time
     }
   }

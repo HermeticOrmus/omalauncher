@@ -62,7 +62,8 @@ widget "decisions" {
   let listening = get(heard, "listening", false) == true
   let micBusy = get(heard, "busy", false) == true
   let micOff = get(heard, "available", true) == false
-  // Anything that can change the card while a take is shown (a feed read, a send's answer, a clock tick) makes the take's
+  // Anything that can change the card while a take is shown (a feed read, a send's answer, a tick that frees a send, the
+  // show line) makes the take's
   // send key wait 0.7 s from then, as after the text: the card can grow or shrink above the speak row under the same
   // card, and the send key moves with it.
   on f {
@@ -143,10 +144,10 @@ widget "decisions" {
   // so a tick can come an instant after the tap; `now` is also re-read between ticks (refresh(), a haptic), and such a read
   // is not a tick, so only a multiple of 60 counts. 90 s is above ssh's own timeouts.
   on now {
-    if voiceFor != "" && spoken != "" {
-      spokeAt = time
-    }
     if busy != "" && now % 60 == 0 && now - busyAt >= 90 {
+      if voiceFor != "" && spoken != "" {
+        spokeAt = time
+      }
       saidFor = busy
       busy = ""
       busyN = 0
@@ -306,6 +307,9 @@ widget "decisions" {
               said = "tap show again"
               sayText = false
               saidFor = k
+              if voiceFor != "" && spoken != "" {
+                spokeAt = time
+              }
             } else if busy == "" && k == pick && k == armed && c.sig != null && c.sig != "" && time - armedAt >= 0.7 {
               busy = k
               busyN = o.n
@@ -515,6 +519,11 @@ widget "decisions" {
           onTap: {
             let k = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
             armedAt = time
+            // The line it takes away moves the speak row; and a second tap of a double tap must not start the mic.
+            cardAt = time
+            if voiceFor != "" && spoken != "" {
+              spokeAt = time
+            }
             said = ""
             pick = k
             armed = k

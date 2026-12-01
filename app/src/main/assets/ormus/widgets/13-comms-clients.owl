@@ -62,7 +62,7 @@ widget "comms-clients" {
   let listening = get(heard, "listening", false) == true
   let micBusy = get(heard, "busy", false) == true
   let micOff = get(heard, "available", true) == false
-  // Anything that can change the card while a take is shown (a feed read, a send's answer, a clock tick) makes the take's
+  // Anything that can change the card while a take is shown (a feed read, a send's answer, a tick that frees a send) makes the take's
   // send key wait 0.7 s from then, as after the text: the card can grow or shrink above the speak row under the same
   // card, and the send key moves with it.
   on voice.final {
@@ -127,10 +127,10 @@ widget "comms-clients" {
   // A reply whose answer never comes (the shell died, the run timed out without a word) would keep every key dead:
   // after half a minute the next tick of the clock frees the card and says to check the chat.
   on now {
-    if voiceFor != "" && spoken != "" {
-      spokeAt = time
-    }
     if busy != "" && now - busyAt >= 30 {
+      if voiceFor != "" && spoken != "" {
+        spokeAt = time
+      }
       saidFor = busy
       busy = ""
       busyN = 0
