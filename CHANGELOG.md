@@ -8,6 +8,15 @@ Dates are when the build was uploaded to Play.
 
 What this fork adds to the release below it; none of it is in the Play build.
 
+- One tap answers a Needs you card (Ormus, 2026-12-01: "one click multiple choice for needs you cards"). The card the
+  list puts in the place of one that left (answered, or withdrawn by its session) shows its keys at once, with no
+  "show 1 · 2" key first; every key waits 0.7 s after another card comes on screen (a swipe, or a card that left), and a
+  card done here or elsewhere reads the list again at once, so the next card comes. A card with several picks still
+  opens the cards page.
+- A speak key on the comms tile's card (Ormus, 2026-12-01: "add voice to text responses for the WhatsApp response
+  widget"): it ends the row of quick replies, the whole take comes under that row with send and cancel under it, and
+  only his tap on send sends it. While a take is on, the quick replies beside the key are dim and do nothing, and the
+  other chats give the take their room; a long take scrolls in the card, never cut.
 - An "at my desk" key on the decisions card, beside next (Ormus, 2026-11-30: "an option that allows me to mark it as a
   blockage I can only do at my computer so it doesnt keep coming back as the first option"): the ask goes after every
   other one, its header says "at your desk", the headline counts only the asks that still wait (its status says how
