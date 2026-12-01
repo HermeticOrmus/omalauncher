@@ -83,9 +83,14 @@ away. They're `null` for a moment before the tile is laid out. A widget's own de
 `rows` or `cols` takes precedence.
 
 Omalauncher Ormus: `tileShown` is whether the tile is in view now: `false` while its home page is
-out of sight or not composed, or home is covered (the drawer, the widget's own screen), `null` before it is
+out of sight or not composed, or home is covered (the drawer, a widget's screen), `null` before it is
 drawn. Its sources keep running meanwhile: `when tileShown { ... }` runs each time it comes back
 into view, for a widget that must not act on what changed while nobody looked.
+
+Omalauncher Ormus: `uptime` is the phone's seconds (monotonic, not the time of day), read when a
+handler or trigger asks. Unlike `time`, which restarts with each frame clock (a tile and its screen
+each have one), it has one base everywhere, so a wait stamped on the tile (`at = uptime`) and checked
+in the screen's tap (`uptime - at >= 0.7`) is right. Reading it costs no frames; it does not animate.
 
 `corners` is the user's corner style as a multiplier, not a radius: 0 (edge, square), 0.5
 (soft) or 1 (round). Multiply the radius a shape would have on round by it: `radius: 8 *

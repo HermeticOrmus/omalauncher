@@ -127,6 +127,8 @@ internal class TileHost(
     override fun tile(name: String): Value =
         when {
             name == "tileShown" -> shown
+            // `uptime` (Omalauncher Ormus): the phone's seconds, one base everywhere; here the test's clock.
+            name == "uptime" -> Num(clock)
             name == "tileHeight" && height != null -> Num(height.toDouble())
             name == "tileWidth" && width != null -> Num(width.toDouble())
             name == "screenWidth" -> Num(360.0)

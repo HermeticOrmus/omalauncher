@@ -317,20 +317,6 @@ class OrmusNeedsTileTest {
         assertEquals(1, t.posted("1 yes").size)
     }
 
-    @Test fun aClockRestartedAfterTheCardCameCountsTheWaitFromTheRestart() {
-        val t = oneTap(older, newest)
-        t.clock = 30.0
-        t.set("f", store(older))
-        // The tile is drawn anew: its clock starts again at 0, under the stamp of 30. The card came before the restart,
-        // so the wait counts from the restart: never a key dead for good, never one live at once.
-        t.clock = 0.1
-        assertTrue("0.1 s after the restart", t.posted("1 yes").isEmpty())
-        t.clock = 0.9
-        assertEquals(1, t.posted("1 yes").size)
-    }
-
-    // An answer that went (2xx) is read again by post() itself (WidgetInstance.kt: `if (ok) refresh()`); the card reads
-    // the list again for a card closed or gone elsewhere, which post() leaves alone.
     @Test fun aCardClosedOrGoneElsewhereReadsTheListAgainAtOnce() {
         for ((reply, again) in listOf(
             ok to false,
@@ -827,23 +813,33 @@ class OrmusNeedsTileTest {
         assertEquals(1, posts(t).size)
     }
 
-    @Test fun afterAClockRestartTheFirstSendTapWorksOnceSevenTenthsOfASecondHavePassed() {
+    // The waits count `uptime`, one base for every clock; what moved the keys before a frame clock restarted is the tile
+    // coming back into view, which stamps the waits.
+    @Test fun afterTheTileComesBackIntoViewTheFirstSendTapWorksOnceSevenTenthsOfASecondHavePassed() {
         for ((at, goes) in listOf(0.3 to 0, 3.0 to 1)) {
             val t = speakTile(newest)
+            t.shown = Bool(true)
             speakTo(t, "use the tile", stopAt = 500.0)
-            t.clock = at
+            t.clock = 600.0
+            t.shown = Bool(false)
+            t.clock = 1000.0
+            t.shown = Bool(true)
+            t.clock = 1000.0 + at
             t.tap(program.root, "send")
-            assertEquals("$at s after a restart: ${t.actions}", goes, posts(t).size)
+            assertEquals("$at s after it came back: ${t.actions}", goes, posts(t).size)
         }
     }
 
-    @Test fun afterAClockRestartTheMicWorksOnTheFirstTapOnceSevenTenthsOfASecondHavePassed() {
+    @Test fun afterTheTileComesBackIntoViewTheMicWorksOnTheFirstTapOnceSevenTenthsOfASecondHavePassed() {
         for ((at, starts) in listOf(0.3 to false, 3.0 to true)) {
             val t = speakTile(older, newest)
+            t.shown = Bool(true)
             t.clock = 500.0
-            t.set("pick", Str("a1old"))
-            t.clock = at
-            assertEquals("$at s after a restart: ${t.actions}", starts, t.tap(program.root, mic).any { it.startsWith("speech start") })
+            t.shown = Bool(false)
+            t.clock = 1000.0
+            t.shown = Bool(true)
+            t.clock = 1000.0 + at
+            assertEquals("$at s after it came back: ${t.actions}", starts, t.tap(program.root, mic).any { it.startsWith("speech start") })
         }
     }
 

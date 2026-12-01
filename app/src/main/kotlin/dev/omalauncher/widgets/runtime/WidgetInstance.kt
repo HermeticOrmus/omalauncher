@@ -425,18 +425,6 @@ class WidgetInstance(
     }
 
     /**
-     * A frame clock starts (a tile or a screen composed anew, which may wait covered before its first frame): `time`
-     * counts from its [start] from now on, as a parked clock's does, so a read before its first frame gets this clock's
-     * real seconds, not the last frame of a clock that is gone (the third review of the one-tap Needs you card: a card
-     * stamped then had its wait over at once).
-     */
-    fun startClock(start: Long) {
-        frameTime.doubleValue = 0.0
-        parkedTime = 0.0
-        parkedStart = start
-    }
-
-    /**
      * Suspends until something reads `time`: a `time` under an `if` that's false needs no frames.
      * [start] is the frame clock's start, in [System.nanoTime], so reads meanwhile get the real time.
      */
@@ -508,6 +496,9 @@ class WidgetInstance(
     override fun tile(name: String): Value {
         if (name == "query") return Str(query())
         if (name == "tileShown") return tileShown.value?.let { bool(it) } ?: Null
+        // `uptime`: the phone's monotonic seconds, read when asked (a handler, a trigger), never a frame: the same base for
+        // a tile, its screen and a keybar, where `time` restarts with each frame clock.
+        if (name == "uptime") return Num(System.nanoTime() / 1e9)
         val v =
             when (name) {
                 "linux" -> return bool(linux())

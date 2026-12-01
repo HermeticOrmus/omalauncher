@@ -29,7 +29,7 @@ widget "needs" {
   // equal to the last, where an `on sent` would not (the engine runs `on` only for a change between two answers).
   when sent != null {
     if voiceFor != "" && spoken != "" {
-      spokeAt = time
+      spokeAt = uptime
     }
     if sent.ok {
       haptic()
@@ -69,7 +69,7 @@ widget "needs" {
   // (below, after `cardKey`).
   // Dictation (Ormus, 2026-11-30: "add another option for all cards where I can speak into it"). The launcher's own
   // `speech(...)`: one tap starts, one tap stops, sg's voice answers once with the whole text. `voiceFor` is the card the
-  // mic key started it on, `spoken` the text shown for it (lines joined with one space, trimmed), `spokeAt` when (`time`)
+  // mic key started it on, `spoken` the text shown for it (lines joined with one space, trimmed), `spokeAt` when (`uptime`)
   // the stop key was tapped or the text came: the send key and the mic key do nothing for 0.7 s after it. The words belong to that card:
   // any other card on screen drops them and cancels the dictation, and a late final text for another card is dropped.
   // Nothing is sent by the dictation or a trigger, only the send key's tap. `sentText` is whether the last send was a
@@ -79,7 +79,7 @@ widget "needs" {
   state spoken = ""
   state spokeAt = -100
   state sentText = false
-  // When (`time`) another card came on screen, or the tile came back into view: the keys and the mic do nothing for 0.7 s
+  // When (`uptime`) another card came on screen, or the tile came back into view: the keys and the mic do nothing for 0.7 s
   // after it. Only the cards of the first list read are no change (`cardStarted`): a card that comes into an empty list
   // later comes under a thumb as much as any other.
   state cardSeen = ""
@@ -96,13 +96,13 @@ widget "needs" {
   // card, and the send key moves with it.
   on f {
     if voiceFor != "" && spoken != "" {
-      spokeAt = time
+      spokeAt = uptime
     }
   }
   // A tick can end an answer's wait (two minutes): its key's label changes, so the take's send key waits.
   on now {
     if voiceFor != "" && spoken != "" && sentFor != "" && sent == null {
-      spokeAt = time
+      spokeAt = uptime
     }
   }
   on voice.final {
@@ -110,7 +110,7 @@ widget "needs" {
       if voiceFor != "" && voiceFor == cardKey {
         spoken = trim(join(lines(value).map(l => trim(l)), " "))
         // The text moves what was under the speak key: the send key waits 0.7 s from now, however long sg took.
-        spokeAt = time
+        spokeAt = uptime
       }
     }
   }
@@ -129,7 +129,7 @@ widget "needs" {
     }
     if next != cardSeen {
       if cardStarted {
-        cardAt = time
+        cardAt = uptime
       }
       cardStarted = true
       cardSeen = next
@@ -138,10 +138,13 @@ widget "needs" {
   when listed {
     cardStarted = true
   }
-  // The tile comes back into view (its page, or home after the drawer or its screen): the list may have put another card here
+  // The tile comes back into view (its page, or home after the drawer or another widget's screen): the list may have put another card here
   // while nobody looked, and a tap now was aimed at what he saw before, so the keys wait 0.7 s from now too.
-  when tileShown {
-    cardAt = time
+  when tileShown == true {
+    cardAt = uptime
+    if voiceFor != "" && spoken != "" {
+      spokeAt = uptime
+    }
   }
   when voiceFor != "" && voiceFor != cardKey {
     voiceFor = ""
@@ -179,11 +182,6 @@ widget "needs" {
     Box {
       fill: width
       onTap: {
-        // The clock restarted (the tile drawn anew): time counts from that restart, which came after the stamp, so the
-        // wait counts from it too.
-        if time < cardAt {
-          cardAt = 0
-        }
         // Only the card on screen, not one already answered, and only the label that card has at this place now.
         let live = c.options ?? []
         // The card on screen, as the trigger above should have seen it. If it did not (its flow missed a change), this tap
@@ -193,12 +191,12 @@ widget "needs" {
         if shownKey != "" && (!pinned || shownKey != cardSeen) {
           pick = shownKey
           cardSeen = shownKey
-          cardAt = time
+          cardAt = uptime
           haptic()
-        } else if mayAnswer && time - cardAt < 0.7 {
+        } else if mayAnswer && uptime - cardAt < 0.7 {
           // Too soon after the card came: the tap was likely meant for the card that left. The wait starts again and
           // the phone buzzes, so he looks before a second tap, and a burst of taps never gets through.
-          cardAt = time
+          cardAt = uptime
           haptic()
         } else if mayAnswer {
           sentFor = c.id
@@ -224,18 +222,10 @@ widget "needs" {
       VoiceKey {
         opacity: pending || micBusy || micOff ? 0.45 : 1
         onTap: {
-          // The clock restarted (the tile drawn anew): time counts from that restart,
-          // which came after the stamp, so the wait counts from it too.
-          if time < spokeAt {
-            spokeAt = 0
-          }
-          if time < cardAt {
-            cardAt = 0
-          }
           if listening {
-            spokeAt = time
+            spokeAt = uptime
             speech("stop")
-          } else if !pending && !micBusy && !micOff && pinned && c.id == pick && c.id == cardKey && !(sentFor == c.id && answered) && time - spokeAt >= 0.7 && time - cardAt >= 0.7 {
+          } else if !pending && !micBusy && !micOff && pinned && c.id == pick && c.id == cardKey && !(sentFor == c.id && answered) && uptime - spokeAt >= 0.7 && uptime - cardAt >= 0.7 {
             voiceFor = c.id
             spoken = ""
             speech("start")
@@ -275,12 +265,7 @@ widget "needs" {
               fill: width
               weight: 2
               onTap: {
-                // The clock restarted (the tile drawn anew): time counts from that restart,
-                // which came after the stamp, so the wait counts from it too.
-                if time < spokeAt {
-                  spokeAt = 0
-                }
-                if !pending && !listening && !micBusy && pinned && voiceFor == c.id && c.id == pick && c.id == cardKey && spoken != "" && len(spoken) <= 4000 && !(sentFor == c.id && answered) && time - spokeAt >= 0.7 {
+                if !pending && !listening && !micBusy && pinned && voiceFor == c.id && c.id == pick && c.id == cardKey && spoken != "" && len(spoken) <= 4000 && !(sentFor == c.id && answered) && uptime - spokeAt >= 0.7 {
                   sentFor = c.id
                   sentTime = now ?? 0
                   sent = null

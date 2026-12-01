@@ -297,6 +297,34 @@ class OrmusCommsTileSpeakTest {
         assertFalse("${t.lines(program.root)}", "mañana" in t.lines(program.root))
     }
 
+    // The fourth review (9cff2004): a take spoken on the screen and left there shows on the tile when the screen closes,
+    // its send key where the other chats were; the stamp was taken on the screen's frame clock and the tap read the
+    // tile's, so the wait was void. The waits now count `uptime`, and the tile coming back into view stamps them.
+    @Test fun aTakeLeftOnTheScreenWaitsItsSevenTenthsOnTheTileAfterTheScreenCloses() {
+        val t = tile()
+        t.shown = Bool(true)
+        t.clock = 10.0
+        t.shown = Bool(false)
+        t.clock = 13.0
+        assertEquals(listOf("speech start"), t.tap(program.screen!!, mic))
+        t.hear("voice", listening = true)
+        t.clock = 15.0
+        assertEquals(listOf("speech stop"), t.tap(program.screen!!, stop))
+        t.hear("voice", busy = true)
+        t.dictated("voice", "mañana")
+        t.clock = 300.0
+        t.shown = Bool(true)
+        t.clock = 300.1
+        assertTrue("0.1 s after the tile shows it: ${t.lines(program.root)}", t.hasKey(program.root, "send") && t.tap(program.root, "send").none { it.startsWith("run") })
+        t.clock = 300.9
+        assertEquals(1, t.tap(program.root, "send").count { it.startsWith("run") })
+    }
+
+    @Test fun neitherCardReadsTimeSoNeitherRunsAFrameClock() {
+        assertFalse("comms", program.animated)
+        assertFalse("needs", Compiler.compile(java.io.File("../app/src/main/assets/ormus/widgets/31-needs.owl").readText()).animated)
+    }
+
     @Test fun noDrawingOfTheTilesSpeakKeyOrTakeReadsTime() {
         val t = tile()
         t.timeReads = 0

@@ -17,6 +17,10 @@ What this fork adds to the release below it; none of it is in the Play build.
   change (a buzz, nothing sent). A card closed or gone elsewhere reads the list again at once, as an answer that went
   already did. A card with several picks still
   opens the cards page.
+- Two new widget values (Omalauncher Ormus, at owl 23): `tileShown`, whether the tile is in view, and `uptime`, the
+  phone's seconds on one base, read when a handler asks. The comms and Needs you cards count their 0.7 s waits in
+  `uptime`, not `time` (which restarts with each frame clock: a tile, its screen, a page composed anew), and stamp them
+  when the view changes; neither card reads `time` any more, so neither runs a frame clock.
 - A speak key on the comms tile's card (Ormus, 2026-12-01: "add voice to text responses for the WhatsApp response
   widget"): it ends the row of quick replies, the whole take comes under that row with send and cancel under it, and
   only his tap on send sends it. While a take is on (from the mic tap until it is sent, cancelled or ends with no text),

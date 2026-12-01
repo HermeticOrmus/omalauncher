@@ -6,6 +6,7 @@ import dev.omalauncher.ui.home.EmbeddedTerminal
 import dev.omalauncher.widgets.lang.Bool
 import dev.omalauncher.widgets.lang.Compiler
 import dev.omalauncher.widgets.lang.Null
+import dev.omalauncher.widgets.lang.Num
 import dev.omalauncher.widgets.lang.Program
 import dev.omalauncher.widgets.lang.Value
 import kotlinx.coroutines.flow.Flow
@@ -15,11 +16,11 @@ import org.junit.Test
 import java.io.File
 
 /**
- * The widget's clock as a new frame clock starts, and `tileShown` (Omalauncher Ormus). The third review of the one-tap
- * Needs you card: a page dropped and composed again gets a new frame clock that may wait covered before its first frame;
- * meanwhile `time` gave the last frame of the clock that was gone, so a card stamped then had its 0.7 s wait over at once.
+ * `uptime` and `tileShown` (Omalauncher Ormus). The reviews of the one-tap Needs you card: `time` restarts with each frame
+ * clock (a tile, its screen, a page composed anew), so a wait stamped on one clock and checked on another was wrong; the
+ * cards' waits now count `uptime`, one base everywhere.
  */
-class WidgetInstanceClockTest {
+class WidgetInstanceUptimeTest {
     private class NoServices : Services {
         override fun browser(
             url: String?,
@@ -88,18 +89,18 @@ class WidgetInstanceClockTest {
             { },
         )
 
-    @Test fun aNewClockCountsItsOwnRealSecondsBeforeItsFirstFrameNotTheLastFrameOfTheOldOne() {
+    @Test fun uptimeIsThePhonesSecondsWhateverTheFrameClocksWrite() {
         val w = widget()
-        // The old clock ran 40 s, then its page was dropped.
+        val before = System.nanoTime() / 1e9
+        // A frame clock writes its own base: 40 s on the tile's, then 0.1 on a screen's that just started.
         w.time = 40.0
-        assertEquals("what a read gave before the fix: the old clock's last frame", 40.0, w.time(), 1e-9)
-        // A new clock started half a second ago and waits covered: no frame written yet.
-        w.startClock(System.nanoTime() - 500_000_000L)
-        val t = w.time()
-        assertTrue("about 0.5 s on the new clock, not 40: $t", t in 0.5..5.0)
-        // Its first frame, on the same base, takes over.
-        w.time = 0.6
-        assertTrue("the first frame counts on the same base: ${w.time()}", w.time() >= 0.6 - 1e-9)
+        val a = (w.tile("uptime") as Num).v
+        w.time = 0.1
+        Thread.sleep(20)
+        val b = (w.tile("uptime") as Num).v
+        val after = System.nanoTime() / 1e9
+        assertTrue("on the phone's base: $before <= $a <= $b <= $after", before <= a && a < b && b <= after)
+        assertTrue("about the 20 ms that passed, not 40 s - 0.1: ${b - a}", b - a in 0.015..1.0)
     }
 
     @Test fun tileShownIsNullUntilATileSaysThenFollowsIt() {

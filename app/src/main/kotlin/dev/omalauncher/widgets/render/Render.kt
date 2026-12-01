@@ -322,7 +322,6 @@ private fun FrameClock(
 ) {
     LaunchedEffect(inst, covered) {
         val start = withFrameNanos { it }
-        inst.startClock(start)
         var frame = 0L
         var unread = 0
         // When the next tick is due. A frame up to a quarter of a tick early takes it, so a 60 Hz screen ticks on each

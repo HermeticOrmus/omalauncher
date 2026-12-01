@@ -45,7 +45,7 @@ widget "comms-raven" {
   // `voiceFor` is the card the mic key started it on, `spoken` the text shown for it (lines joined with one space,
   // trimmed), whole, under the key, with a send key and a cancel key under it. It never goes into the field: the field
   // shows 3 lines and scrolls, so words sent from it could be out of his view. A new take replaces the last one.
-  // `spokeAt` is when (`time`) the stop key was tapped, the text came, or a line or the field moved the send key: the send
+  // `spokeAt` is when (`uptime`) the stop key was tapped, the text came, or a line or the field moved the send key: the send
   // key and the mic key do nothing for 0.7 s after it.
   // Another card on screen drops the take and cancels the dictation; a late final text for another card is dropped.
   // Nothing is sent by the dictation or a trigger, only the send key's tap.
@@ -53,7 +53,7 @@ widget "comms-raven" {
   state voiceFor = ""
   state spoken = ""
   state spokeAt = -100
-  // When (`time`) another card came on screen: the mic does nothing for 0.7 s after it, so a double tap on an arrow
+  // When (`uptime`) another card came on screen: the mic does nothing for 0.7 s after it, so a double tap on an arrow
   // never starts the next card's mic. The first card is no change.
   state cardSeen = ""
   state cardAt = -100
@@ -80,16 +80,32 @@ widget "comms-raven" {
       if voiceFor != "" && voiceFor == cardId {
         spoken = trim(join(lines(value).map(l => trim(l)), " "))
         // The text moves what was under the speak row: the send key waits 0.7 s from now, however long sg took.
-        spokeAt = time
+        spokeAt = uptime
       }
     }
   }
   when cardId != cardSeen {
     if cardStarted {
-      cardAt = time
+      cardAt = uptime
     }
     cardStarted = true
     cardSeen = cardId
+  }
+  // The waits count `uptime`, the phone's seconds, the same for the tile and its screen (`time` restarts with each
+  // frame clock, so a stamp taken on one and a tap read on the other gave a wrong wait). The view changes (the screen
+  // opens over the tile or closes, or the tile's page goes or comes back): the mic and a take's send key are now at
+  // another place, so both wait 0.7 s from now, as after a card change.
+  when tileShown == true {
+    cardAt = uptime
+    if voiceFor != "" && spoken != "" {
+      spokeAt = uptime
+    }
+  }
+  when tileShown == false {
+    cardAt = uptime
+    if voiceFor != "" && spoken != "" {
+      spokeAt = uptime
+    }
   }
   when voiceFor != "" && voiceFor != cardId {
     voiceFor = ""
@@ -107,7 +123,7 @@ widget "comms-raven" {
       let who = busy != "" ? busy : sentFor
       let kind = busy != "" ? busyN : sentN
       if voiceFor != "" && spoken != "" {
-        spokeAt = time
+        spokeAt = uptime
       }
       if reply != null && reply.ok && kind == 20 && draftFor != "" && startsWith(who, draftFor + "|") {
         draft = ""
@@ -140,7 +156,7 @@ widget "comms-raven" {
     starting = false
     if busy != "" && now - busyAt >= 30 {
       if voiceFor != "" && spoken != "" {
-        spokeAt = time
+        spokeAt = uptime
       }
       saidFor = busy
       busy = ""
@@ -184,7 +200,7 @@ widget "comms-raven" {
   let cardId = card == null ? "" : "${card.k}|${card.text ?? ""}"
   on f {
     if voiceFor != "" && spoken != "" {
-      spokeAt = time
+      spokeAt = uptime
     }
     if pick == "" && len(ids) > 0 {
       pick = ids[0]
@@ -370,18 +386,10 @@ widget "comms-raven" {
       opacity: busy != "" || micBusy || micOff ? 0.45 : 1
       onTap: {
         let me = "${c.k}|${c.text ?? ""}"
-        // The clock restarted (the tile drawn anew, the screen opened again): time counts from that restart,
-        // which came after the stamp, so the wait counts from it too.
-        if time < spokeAt {
-          spokeAt = 0
-        }
-        if time < cardAt {
-          cardAt = 0
-        }
         if listening {
-          spokeAt = time
+          spokeAt = uptime
           speech("stop")
-        } else if busy == "" && !micBusy && !micOff && me == pick && me == cardId && time - spokeAt >= 0.7 && time - cardAt >= 0.7 {
+        } else if busy == "" && !micBusy && !micOff && me == pick && me == cardId && uptime - spokeAt >= 0.7 && uptime - cardAt >= 0.7 {
           voiceFor = me
           spoken = ""
           starting = true
@@ -439,12 +447,7 @@ widget "comms-raven" {
             weight: 2
             onTap: {
               let me = "${c.k}|${c.text ?? ""}"
-              // The clock restarted (the tile drawn anew, the screen opened again): time counts from that restart,
-              // which came after the stamp, so the wait counts from it too.
-              if time < spokeAt {
-                spokeAt = 0
-              }
-              if busy == "" && !listening && !micBusy && voiceFor == me && spoken != "" && pick == me && me == cardId && time - spokeAt >= 0.7 {
+              if busy == "" && !listening && !micBusy && voiceFor == me && spoken != "" && pick == me && me == cardId && uptime - spokeAt >= 0.7 {
                 busy = me
                 busyN = 21
                 sentFor = busy
@@ -507,7 +510,7 @@ widget "comms-raven" {
           }
           // The field grows as he types and moves the speak row under it: a take's send key waits 0.7 s after it.
           if voiceFor == "${c.k}|${c.text ?? ""}" && spoken != "" {
-            spokeAt = time
+            spokeAt = uptime
           }
         }
         onSubmit: {
