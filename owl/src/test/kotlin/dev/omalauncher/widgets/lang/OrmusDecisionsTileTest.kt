@@ -1105,11 +1105,16 @@ class OrmusDecisionsTileTest {
         assertTrue("0.5 s", t.tap(program.root, "send").none { it.startsWith("run") })
         t.clock = 5.8
         assertEquals("0.7 s: it sends", 1, t.tap(program.root, "send").count { it.startsWith("run") })
-        // A clock that restarted (the tile drawn anew) is read as a fresh stop: the key waits again.
+        // A clock that restarted (the tile drawn anew) counts from 0 again: the stop was before the restart, so the key
+        // waits 0.7 s from the restart, and works after it (the review of ad85b577: it waited 0.7 s from the first tap).
         val u = tile(feed(first))
         speakTo(u, "ship it", stopAt = 500.0)
-        u.clock = 3.0
-        assertTrue("a restarted clock", u.tap(program.root, "send").none { it.startsWith("run") })
+        u.clock = 0.3
+        assertTrue("0.3 s after a restart", u.tap(program.root, "send").none { it.startsWith("run") })
+        val v = tile(feed(first))
+        speakTo(v, "ship it", stopAt = 500.0)
+        v.clock = 3.0
+        assertEquals("3 s after a restart: the first tap sends", 1, v.tap(program.root, "send").count { it.startsWith("run") })
     }
 
     @Test fun theSendKeyNeverSitsWhereTheStopKeyWasAndTheTextIsBetween() {
@@ -1412,6 +1417,16 @@ class OrmusDecisionsTileTest {
         t.fire("now", Num(now + 60))
         t.clock = 20.3
         assertEquals(1, t.tap(program.root, "send").count { it.startsWith("run") })
+    }
+
+    @Test fun afterAClockRestartTheMicWorksOnTheFirstTapOnceSevenTenthsOfASecondHavePassed() {
+        for ((at, starts) in listOf(0.3 to false, 3.0 to true)) {
+            val t = tile(feed(first, second))
+            t.clock = 500.0
+            t.tap(program.root, "next")
+            t.clock = at
+            assertEquals("$at s after a restart: ${t.actions}", starts, t.tap(program.root, mic).any { it.startsWith("speech start") })
+        }
     }
 
     @Test fun eachAnswerOfTheToolReadsAsForAChoiceAndASentTextClosesTheAsk() {

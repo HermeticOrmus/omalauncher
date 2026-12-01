@@ -660,6 +660,16 @@ class OrmusNeedsTileTest {
         assertEquals(1, posts(t).size)
     }
 
+    @Test fun afterAClockRestartTheFirstSendTapWorksOnceSevenTenthsOfASecondHavePassed() {
+        for ((at, goes) in listOf(0.3 to 0, 3.0 to 1)) {
+            val t = speakTile(newest)
+            speakTo(t, "use the tile", stopAt = 500.0)
+            t.clock = at
+            t.tap(program.root, "send")
+            assertEquals("$at s after a restart: ${t.actions}", goes, posts(t).size)
+        }
+    }
+
     @Test fun aMicWithNothingToListenWithOrAnAnswerInFlightStartsNothing() {
         val off = speakTile(newest)
         off.hear("voice", available = false)

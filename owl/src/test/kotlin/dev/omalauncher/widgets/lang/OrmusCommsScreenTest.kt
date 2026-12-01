@@ -579,6 +579,25 @@ class OrmusCommsScreenTest {
         assertEquals(1, t.tap(screen, "send").count { it.startsWith("run") })
     }
 
+    /**
+     * The screen gets a new frame clock each time it opens, so `time` starts near 0 again while the stamps keep their
+     * values: the first tap 0.7 s or more after the screen opened works; one sooner (a double tap that opened it) does not
+     * (the review of ad85b577: the first tap did nothing).
+     */
+    @Test fun afterTheScreenOpensAgainTheFirstMicAndSendTapsWork() {
+        for ((at, goes) in listOf(0.3 to false, 3.0 to true)) {
+            val t = speaking()
+            speakTo(t, "mañana", stopAt = 30.0)
+            t.clock = at
+            assertEquals("send $at s after it opened: ${t.actions}", goes, t.tap(screen, "send").any { it.startsWith("run") })
+            val u = TileHost(program, two(), runWhen = true).also { it.set("pick", Str(card)) }
+            u.clock = 500.0
+            u.set("pick", Str("bbbbbbbbbbbb|are you there?"))
+            u.clock = at
+            assertEquals("mic $at s after it opened: ${u.actions}", goes, u.tap(screen, mic).any { it.startsWith("speech start") })
+        }
+    }
+
     @Test fun noDrawingOfTheSpeakRowReadsTime() {
         for (name in listOf("idle", "listening", "text", "sending")) {
             val t = speaking()
