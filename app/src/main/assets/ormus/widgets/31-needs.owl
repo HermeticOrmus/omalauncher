@@ -65,11 +65,8 @@ widget "needs" {
   // The card on screen is always the picked one (Ormus, 2026-12-01: "one click multiple choice for needs you cards"): the
   // first card as the list comes in, and the card shown when the picked one leaves (answered, or withdrawn by its
   // session), so its keys answer with one tap. What keeps a tap meant for the card that left off the one that came is
-  // the wait below (`cardAt`): a key does nothing for 0.7 s after another card comes on screen. `when` runs also when it
-  // is already true as the tile starts; an `on f` would not run for the first list, nor again while the list stays the same.
-  when !pinned && len(ids) > 0 {
-    pick = ids[0]
-  }
+  // the wait below (`cardAt`): a key does nothing for 0.7 s after another card comes on screen. One trigger does both
+  // (below, after `cardKey`).
   // Dictation (Ormus, 2026-11-30: "add another option for all cards where I can speak into it"). The launcher's own
   // `speech(...)`: one tap starts, one tap stops, sg's voice answers once with the whole text. `voiceFor` is the card the
   // mic key started it on, `spoken` the text shown for it (lines joined with one space, trimmed), `spokeAt` when (`time`)
@@ -115,12 +112,26 @@ widget "needs" {
       }
     }
   }
-  when cardKey != cardSeen {
-    if cardStarted {
-      cardAt = time
+  // The pick and the stamp in one trigger. Each `when` runs in a flow of its own and fires only as its condition turns
+  // true: as two triggers (the review of 3b2ff1d4), the card-change one could run while the key was "" between the card
+  // that left and the one picked after it, then see the new card with its condition still true, and never fire again, so
+  // no later card change would start the wait. Here the handler writes the pick and the card it saw together, so its
+  // condition is false after it. `next` is the card that will be on screen, read from the list, not from `cardKey`
+  // as it was before the pick changed. `when` runs also when it is already true as the tile starts; an `on f` would not
+  // run for the first list, nor again while the list stays the same. The first card is no change.
+  when cardKey != cardSeen || (!pinned && len(ids) > 0) {
+    let repick = !pinned && len(ids) > 0
+    let next = repick ? ids[0] : cardKey
+    if repick {
+      pick = next
     }
-    cardStarted = true
-    cardSeen = cardKey
+    if next != cardSeen {
+      if cardStarted {
+        cardAt = time
+      }
+      cardStarted = true
+      cardSeen = next
+    }
   }
   when voiceFor != "" && voiceFor != cardKey {
     voiceFor = ""

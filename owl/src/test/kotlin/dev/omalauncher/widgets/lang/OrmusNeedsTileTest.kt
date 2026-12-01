@@ -230,6 +230,27 @@ class OrmusNeedsTileTest {
         assertEquals(listOf("""post https://sg.tailb43a3a.ts.net/needs/api/asks/a1old/answer {"choice":["yes"],"via":"launcher"}"""), t.posted("1 yes"))
     }
 
+    // The review of 3b2ff1d4: as two `when` triggers, the stamp could stop for good after a card left. One trigger now picks
+    // and stamps; whatever comes, the card it last saw is the card on screen, and every later change still waits.
+    @Test fun afterACardLeftEveryLaterCardChangeStillStartsTheWait() {
+        val third = ask("e9third", "Third?", "2026-11-12T13:00:00+00:00", listOf("ja", "nee"))
+        val t = oneTap(older, third, newest)
+        fun seen() = assertEquals("the card it saw is the card on screen", t.text("cardKey"), t.text("cardSeen"))
+        t.clock = 10.0
+        seen()
+        t.set("f", store(older, third))
+        seen()
+        assertEquals("e9third", t.text("pick"))
+        t.clock = 20.0
+        t.set("dragX", Num(-100.0))
+        t.dragEnd(program.root, 0.0)
+        seen()
+        assertEquals("a1old", t.text("pick"))
+        assertEquals("the swipe stamped the wait", 20.0, (t.let("cardAt") as Num).v, 0.0)
+        t.clock = 20.5
+        assertTrue(t.posted("1 yes").isEmpty())
+    }
+
     @Test fun aBurstOfTapsAfterACardCameNeverAnswersIt() {
         val t = oneTap(older, newest)
         t.clock = 10.0
