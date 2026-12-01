@@ -44,6 +44,8 @@ widget "decisions" {
   // doesnt keep coming back as the first option"): the asks he marked, by their full name, the signature included, so an
   // ask an agent changes comes back to the top. Kept across restarts, on the phone only: no agent sees the mark.
   state desk = [] persist
+  // When (`time`) the desk key was last tapped: it waits 0.7 s after its own tap, so a double tap changes one mark once.
+  state deskAt = -100
 
   // Dictation (Ormus, 2026-11-30: "add another option for all cards where I can speak into it"). The launcher's own
   // `speech(...)`: one tap starts, one tap stops, sg's voice answers once with the whole text. `voiceFor` is the ask the mic
@@ -74,9 +76,12 @@ widget "decisions" {
     if voiceFor != "" && spoken != "" {
       spokeAt = time
     }
-    // A mark for an ask that is gone goes, on a good read only: no list is not an empty list.
+    // A mark for an ask that is gone goes, on a good read only: no list is not an empty list. A source sg could not read
+    // this time (`unread`: its file mid-edit) sends no asks, which is no sign they are gone: its marks stay.
     if listed {
-      desk = desk.filter(k => (indexOf(data.asks.map(a => "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}"), k) ?? -1) >= 0)
+      let unread = startsWith(toJson(data.unread ?? []), "[") ? data.unread ?? [] : []
+      let names = data.asks.map(a => "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}")
+      desk = desk.filter(k => (indexOf(names, k) ?? -1) >= 0 || (indexOf(unread, split(k, "|")[0]) ?? -1) >= 0)
     }
   }
   on voice.final {
@@ -571,6 +576,15 @@ widget "decisions" {
             }
             Text { text: "next"; fontSize: 13; color: muted; align: center; maxLines: 1 }
           }
+        } else {
+          // With one ask, next's place stays, empty and with no tap: the desk key never grows over where next was.
+          Box {
+            fill: width
+            weight: 1
+            padding: [6, 8]
+            opacity: 0
+            Text { text: "next"; fontSize: 13; color: muted; align: center; maxLines: 1 }
+          }
         }
         Box {
           fill: width
@@ -584,11 +598,17 @@ widget "decisions" {
             if time < cardAt {
               cardAt = 0
             }
-            if busy == "" && k == pick && k == cardKey && time - cardAt >= 0.7 {
+            if time < deskAt {
+              deskAt = 0
+            }
+            if busy == "" && k == pick && k == cardKey && time - cardAt >= 0.7 && time - deskAt >= 0.7 {
+              deskAt = time
               if (indexOf(desk, k) ?? -1) >= 0 {
                 desk = desk.filter(x => x != k)
               } else {
-                let others = keys.filter(x => x != k && (indexOf(desk, x) ?? -1) < 0)
+                // The ask after this one that still waits, round to the first, as next goes: one he skipped stays skipped.
+                let after = flatten([drop(keys, at + 1), take(keys, at)])
+                let others = after.filter(x => (indexOf(desk, x) ?? -1) < 0)
                 desk = take(flatten([[k], desk.filter(x => x != k)]), 40)
                 pick = len(others) > 0 ? others[0] : k
                 armed = ""
