@@ -68,9 +68,17 @@ widget "comms" {
   // `starting`: the mic key was tapped and the voice source has not said yet that it listens (the recorder starting, the
   // mic permission asked); the source's first word clears it, and so does the minute's clock, so it holds nothing for good.
   state starting = false
+  state startedAt = -100
+  // When (`uptime`) the last take ended (sent, cancelled, dismissed, or ended with nothing): the tile row's quick replies
+  // wait 0.7 s from then, so the second tap of a double tap on cancel (a long take scrolled the card; it springs back as
+  // the take goes) never sends a quick reply that came back under the finger.
+  state freedAt = -100
   let takeOn = voiceFor != "" && (starting || listening || micBusy || spoken != "" || get(heard, "error", null) != null)
   when starting && (listening || micBusy || get(heard, "error", null) != null) {
     starting = false
+  }
+  when !takeOn {
+    freedAt = uptime
   }
   // Anything that can change the card while a take is shown (a feed read, a send's answer, a tick that frees a send) makes the take's
   // send key wait 0.7 s from then, as after the text: the card can grow or shrink above the speak row under the same
@@ -153,7 +161,11 @@ widget "comms" {
   // A reply whose answer never comes (the shell died, the run timed out without a word) would keep every key dead:
   // after half a minute the next tick of the clock frees the card and says to check the chat.
   on now {
-    starting = false
+    // A start the voice source never answered: freed by the minute's clock, but only 5 s after the tap, so a tick that
+    // falls between the tap and the recorder's first word does not free the keys beside the mic.
+    if starting && uptime - startedAt >= 5 {
+      starting = false
+    }
     if busy != "" && now - busyAt >= 30 {
       if voiceFor != "" && spoken != "" {
         spokeAt = uptime
@@ -341,7 +353,13 @@ widget "comms" {
       fill: width
       onTap: {
         // Only on the card he picked: a feed read can put another chat here before the next draw.
-        if busy == "" && pick == "${c.k}|${c.text ?? ""}" && !(held && takeOn && voiceFor == "${c.k}|${c.text ?? ""}") {
+        let me = "${c.k}|${c.text ?? ""}"
+        if held && !(takeOn && voiceFor == me) && uptime - freedAt < 0.7 {
+          // A take just ended: this tap was likely the second of a double tap on cancel. The wait starts again and the
+          // phone buzzes; nothing is sent.
+          freedAt = uptime
+          haptic()
+        } else if busy == "" && pick == me && !(held && takeOn && voiceFor == me) {
           busy = "${c.k}|${c.text ?? ""}"
           busyN = n
           sentFor = busy
@@ -399,6 +417,7 @@ widget "comms" {
           voiceFor = me
           spoken = ""
           starting = true
+          startedAt = uptime
           speech("start")
         }
       }

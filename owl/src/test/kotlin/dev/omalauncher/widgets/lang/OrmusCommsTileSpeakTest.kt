@@ -175,7 +175,12 @@ class OrmusCommsTileSpeakTest {
         assertTrue("nor while the text waits for send", t.tap(program.root, "2 Yes.").none { it.startsWith("run") })
         assertEquals(listOf("speech cancel"), t.tap(program.root, "cancel"))
         assertEquals(1.0, t.opacityOf(program.root, "1 On it.")!!, 0.0)
-        assertEquals("live again once the take is gone", 1, t.tap(program.root, "1 On it.").count { it.startsWith("run") })
+        // The sixth review (16ac83a5): after a long take the card springs back to its top as the take goes, so the second
+        // tap of a double tap on cancel can land on a quick reply; it waits 0.7 s after the take ended.
+        val second = t.tap(program.root, "1 On it.")
+        assertTrue("at once: a buzz, nothing sent: $second", second.none { it.startsWith("run") } && second.any { it.startsWith("haptic") })
+        t.clock = 5.8
+        assertEquals("live again 0.7 s after", 1, t.tap(program.root, "1 On it.").count { it.startsWith("run") })
     }
 
     // The review of 3b2ff1d4: a take that ends with nothing (a stop at once, or silence sg drops) keeps `voiceFor` and
@@ -193,6 +198,7 @@ class OrmusCommsTileSpeakTest {
         assertEquals("but no take is on", Bool(false), t.let("cardTaking"))
         assertEquals("live", 1.0, t.opacityOf(program.root, "1 On it.")!!, 0.0)
         assertTrue("the other chats are back: ${t.lines(program.root)}", "Ben" in t.lines(program.root))
+        t.clock = 5.8
         assertEquals(1, t.tap(program.root, "1 On it.").count { it.startsWith("run") })
     }
 
@@ -201,8 +207,14 @@ class OrmusCommsTileSpeakTest {
         t.clock = 3.0
         assertEquals(listOf("speech start"), t.tap(program.root, mic))
         assertTrue("held at once", t.tap(program.root, "1 On it.").none { it.startsWith("run") })
+        t.clock = 4.0
         t.fire("now", Num(1_794_166_060.0))
-        assertEquals("the minute's clock frees them", 1, t.tap(program.root, "1 On it.").count { it.startsWith("run") })
+        assertEquals("a tick 1 s after the tap leaves the start on", "true", "${t.let("starting")}")
+        t.clock = 10.0
+        t.fire("now", Num(1_794_166_120.0))
+        assertEquals("the tick 7 s after frees it", "false", "${t.let("starting")}")
+        t.clock = 10.8
+        assertEquals("then the keys, 0.7 s after", 1, t.tap(program.root, "1 On it.").count { it.startsWith("run") })
     }
 
     @Test fun theTilesCardScrollsOnlyWhileATakeIsOn() {
@@ -332,6 +344,17 @@ class OrmusCommsTileSpeakTest {
         assertEquals(card, t.text("cardSeen"))
         t.clock = 10.8
         assertEquals(listOf("speech start"), t.tap(program.root, mic))
+    }
+
+    @Test fun aBurstOfTapsOnAQuickReplyRightAfterATakeEndedSendsNothing() {
+        val t = tile()
+        speakTo(t, "mañana", stopAt = 5.0)
+        t.clock = 6.0
+        t.tap(program.root, "cancel")
+        for (i in 1..10) {
+            t.clock = 6.0 + i * 0.3
+            assertTrue("tap $i, 0.3 s after the one before", t.tap(program.root, "2 Yes.").none { it.startsWith("run") })
+        }
     }
 
     @Test fun neitherCardReadsTimeSoNeitherRunsAFrameClock() {
