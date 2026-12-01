@@ -1,0 +1,257 @@
+package dev.omalauncher.widgets.lang
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The speak key on the comms tile's card (12-comms.owl). Ormus, 2026-12-01: "add voice to text responses for the WhatsApp
+ * response widget". Before, the speak row was on the card's screen only, and the tile's card (Saturn's 5x4 tile) had
+ * none. Now the speak key ends the row of the tile card's quick replies, the take comes under that row, and only his tap
+ * on send sends it. These words go to a person: he reads all of them first, and no tap meant for one key lands on another.
+ */
+class OrmusCommsTileSpeakTest {
+    private val program = Compiler.compile(java.io.File("../app/src/main/assets/ormus/widgets/12-comms.owl").readText())
+    private val replies = """[{"n": 1, "label": "On it."}, {"n": 2, "label": "Yes."}]"""
+    private val card = "aaaaaaaaaaaa|can you look?"
+    private val mic = "🎤 speak"
+    private val stop = "⏹ stop"
+
+    private fun chat(
+        k: String = "aaaaaaaaaaaa",
+        name: String = "Ana",
+        text: String = "can you look?",
+        extra: String = """, "send": true, "sig": "3f9a1c2b"""",
+    ) = """{"name": "$name", "group": false, "waiting": true, "mine": false, "age_min": 12, "text": "$text",
+        "open": {"url": "https://wa.me/5550002"}, "k": "$k", "replies": $replies$extra}"""
+
+    private val others = listOf(chat("bbbbbbbbbbbb", "Ben", "later?"), chat("cccccccccccc", "Cyn", "ok"), chat("dddddddddddd", "Dan", "and?"))
+
+    private fun feed(rows: List<String>) =
+        Json.parse(
+            """{"ok": true, "code": 200, "out": {"generated": 1794166000, "machines": {"sg": "ok"}, "errors": {}, "needs": 0,
+            "agents": {"blocked": 0, "working": 0, "done": 0, "idle": 0}, "waiting": ${rows.size}, "unsorted": [],
+            "links": {}, "hosts": {}, "game": {"today": 0, "into": 0, "need": 3, "level": 1, "streak": 0}, "moves": [],
+            "boards": [{"name": "raven", "agents": {"blocked": 0, "working": 0, "done": 0, "idle": 0}, "waiting": ${rows.size},
+              "projects": [{"name": "PORTALS", "agents": {"blocked": 0, "working": 0, "done": 0, "idle": 0}, "top": [], "chats": [${rows.joinToString(",")}]}]}]}}""",
+        )
+
+    /**
+     * The tile, its first card picked. 300 dp is about Saturn's 5x4 tile (inferred from its grid: 5 columns on 411 dp,
+     * 10 rows of about 78 dp), where the card folds; 600 is a tall tile, where it does not.
+     */
+    private fun tile(
+        rows: List<String> = listOf(chat()) + others,
+        height: Int = 300,
+    ) = TileHost(program, feed(rows), height = height, runWhen = true).also { it.set("pick", Str(card)) }
+
+    /** What the renderer lays out inside the tile's padding (12 dp a side). */
+    private fun hits(
+        t: TileHost,
+        height: Int = 300,
+    ) = LayoutModel(t, program).hits(336, height - 24.0)
+
+    private fun speakTo(
+        t: TileHost,
+        said: String,
+        stopAt: Double = 5.0,
+    ) {
+        t.clock = stopAt - 2.0
+        assertEquals(listOf("speech start"), t.tap(program.root, mic))
+        t.hear("voice", listening = true, text = "so far")
+        t.clock = stopAt
+        assertEquals(listOf("speech stop"), t.tap(program.root, stop))
+        t.hear("voice", busy = true)
+        t.dictated("voice", said)
+    }
+
+    private fun runs(t: TileHost) = t.actions.filter { it.startsWith("run") }
+
+    /** The voice key's rectangle, whatever its look says now (a mic, bars, bars sweeping). */
+    private fun List<LayoutModel.Hit>.key() = single { it.label == mic || it.label == stop || it.label == "…" }
+
+    @Test fun thePickedCardEndsItsRowOfQuickRepliesWithTheSpeakKeyOnAShortTileAndATallOne() {
+        for (height in listOf(300, 600)) {
+            val t = tile(height = height)
+            assertEquals("height $height: one voice key, Mercurio's node", 1, t.voiceKeys(program.root))
+            val h = hits(t, height)
+            val key = h.key()
+            val one = h.single { it.label == "1 On it." }
+            val two = h.single { it.label == "2 Yes." }
+            assertTrue("height $height: on the row of the keys: $key $one", key.y0 < one.y1 && one.y0 < key.y1)
+            assertTrue("height $height: after them, meeting none: $key $two", key.x0 >= two.x1 && !key.meets(one) && !key.meets(two))
+            assertEquals("height $height: 48 dp wide", 48.0, key.x1 - key.x0, 0.01)
+        }
+    }
+
+    @Test fun noSpeakKeyOnATileCardThatTakesNoTextWasRepliedToOrCameInUnderTheThumb() {
+        val noSend = tile(listOf(chat(extra = """, "sig": "3f9a1c2b"""")) + others)
+        val replied = tile(listOf(chat(extra = """, "send": true, "replied": 2""")) + others)
+        val notPicked = TileHost(program, feed(listOf(chat()) + others), height = 300, runWhen = true)
+        for ((why, t) in listOf("no send" to noSend, "replied" to replied, "not picked" to notPicked)) {
+            assertEquals("$why: ${t.lines(program.root)}", 0, t.voiceKeys(program.root))
+        }
+        assertTrue("the card that came in under the thumb offers its pick key: ${notPicked.lines(program.root)}", notPicked.hasKey(program.root, "show 1 · 2"))
+    }
+
+    @Test fun theSpeakKeyAddsAtMostFourDpToTheCard() {
+        val with = hits(tile()).single { it.label == "‹" }
+        val without = hits(tile(listOf(chat(extra = """, "sig": "3f9a1c2b"""")) + others)).single { it.label == "‹" }
+        assertTrue("what is under the card moves by the key's 4 dp at most: $with $without", with.y0 - without.y0 in 0.0..4.0 + 1e-6)
+    }
+
+    @Test fun nothingAboveTheTakeMovesInAnyOfItsStatesAndTheSpeakKeyKeepsItsPlace() {
+        val t = tile()
+        fun places(): List<Pair<Double, Double>> {
+            val h = hits(t)
+            return listOf(h.key(), h.single { it.label == "1 On it." }, h.single { it.label == "2 Yes." }).map { it.x0 to it.y0 }
+        }
+        val idle = places()
+        t.clock = 3.0
+        t.tap(program.root, mic)
+        t.hear("voice", listening = true, text = "mañana a las")
+        assertEquals("while it listens", idle, places())
+        t.clock = 5.0
+        t.tap(program.root, stop)
+        t.hear("voice", busy = true)
+        assertEquals("while sg works on it", idle, places())
+        t.dictated("voice", "mañana a las 3")
+        assertEquals("with its text and keys", idle, places())
+        t.tap(program.root, "cancel")
+        t.clock = 6.0
+        assertEquals(listOf("speech start"), t.tap(program.root, mic))
+        t.hear("voice", error = "sg doesn't answer")
+        assertTrue("the failed take's line shows: ${t.lines(program.root)}", t.hasKey(program.root, "dismiss"))
+        assertEquals("with a failed take's line", idle, places())
+    }
+
+    @Test fun theWholeTakeShowsUnderTheRowWithSendAndCancelUnderItAndNothingGoes() {
+        val t = tile()
+        speakTo(t, "  mañana\n a las 3 \n")
+        assertEquals("joined with one space and trimmed", "mañana a las 3", t.text("spoken"))
+        val h = hits(t)
+        val key = h.key()
+        val text = t.lines(program.root)
+        assertTrue("the take, whole, on the tile: $text", "mañana a las 3" in text)
+        val send = h.single { it.label == "send" }
+        val cancel = h.single { it.label == "cancel" }
+        assertTrue("send and cancel under the speak key, so a double tap on stop never lands on them: $key $send $cancel", send.y0 >= key.y1 && cancel.y0 >= key.y1)
+        assertTrue("nothing went: ${t.actions}", runs(t).isEmpty())
+    }
+
+    @Test fun aOneLineTakeShowsItsSendKeyWithNoScrollOnSaturnsTile() {
+        val t = tile()
+        speakTo(t, "mañana a las 3")
+        val model = LayoutModel(t, program)
+        model.hits(336, 276.0)
+        assertFalse("send is in view: ${model.hidden}", "send" in model.hidden)
+        assertFalse("the other chats gave the take their room: ${t.lines(program.root)}", t.lines(program.root).any { it == "Ben" || it == "›" })
+    }
+
+    @Test fun aLongTakeIsNeverCutAndItsSendKeyIsReachedByScrollingTheCard() {
+        val long = "palabra ".repeat(60).trim()
+        val t = tile()
+        speakTo(t, long)
+        val model = LayoutModel(t, program)
+        model.hits(336, 276.0)
+        assertFalse("the take is not cut: ${model.cuts}", long in model.cuts)
+        assertTrue("its send key is under the tile's room, in the card's scrolling column: ${model.hidden}", "send" in model.hidden)
+        assertEquals("one scrolling column, keyed by the card", listOf(card), t.scrollKeys(program.root))
+    }
+
+    @Test fun theQuickRepliesBesideTheSpeakKeyDoNothingWhileATakeIsOnAndWorkAgainAfter() {
+        val t = tile()
+        assertEquals(1.0, t.opacityOf(program.root, "1 On it.")!!, 0.0)
+        t.clock = 3.0
+        t.tap(program.root, mic)
+        t.hear("voice", listening = true, text = "so")
+        assertEquals("dim while it listens", 0.45, t.opacityOf(program.root, "1 On it.")!!, 0.0)
+        assertTrue("a tap meant for stop that lands on a quick reply sends nothing", t.tap(program.root, "1 On it.").none { it.startsWith("run") })
+        t.clock = 5.0
+        t.tap(program.root, stop)
+        t.hear("voice", busy = true)
+        t.dictated("voice", "mañana")
+        assertTrue("nor while the text waits for send", t.tap(program.root, "2 Yes.").none { it.startsWith("run") })
+        assertEquals(listOf("speech cancel"), t.tap(program.root, "cancel"))
+        assertEquals(1.0, t.opacityOf(program.root, "1 On it.")!!, 0.0)
+        assertEquals("live again once the take is gone", 1, t.tap(program.root, "1 On it.").count { it.startsWith("run") })
+    }
+
+    @Test fun theOtherChatsComeBackWhenTheTakeEnds() {
+        val t = tile(height = 600)
+        assertTrue("${t.lines(program.root)}", "Ben" in t.lines(program.root))
+        t.clock = 3.0
+        t.tap(program.root, mic)
+        assertFalse("gone while it listens: ${t.lines(program.root)}", "Ben" in t.lines(program.root))
+        t.hear("voice", listening = true, text = "so")
+        t.clock = 5.0
+        t.tap(program.root, stop)
+        t.dictated("voice", "mañana")
+        t.tap(program.root, "cancel")
+        assertTrue("back: ${t.lines(program.root)}", "Ben" in t.lines(program.root))
+    }
+
+    @Test fun sendSendsTheShownTakeAsATextOfThisChatOnlyAfterItsWaits() {
+        val t = tile()
+        speakTo(t, "mañana a las 3", stopAt = 5.0)
+        t.clock = 5.5
+        assertTrue("0.5 s after the stop tap and the text", t.tap(program.root, "send").none { it.startsWith("run") })
+        t.clock = 5.75
+        val sent = t.tap(program.root, "send").single()
+        assertTrue("the JSON is {k, text, sig}: $sent", sent.contains("""'{"k":"aaaaaaaaaaaa","text":"mañana a las 3","sig":"3f9a1c2b"}'"""))
+        assertEquals(Num(21.0), t.let("busyN"))
+        assertTrue("one at a time: ${t.lines(program.root)}", t.tap(program.root, "…").none { it.startsWith("run") })
+        t.fire("sent", Str("""{"n": ${(t.let("sentMark") as Num).v.toLong()}, "r": {"ok": true, "outcome": "sent"}}"""))
+        assertEquals("the take that went leaves", "", t.text("spoken"))
+        assertEquals("", t.text("voiceFor"))
+        assertTrue("the row says sent: ${t.lines(program.root)}", "sent" in t.lines(program.root))
+        assertEquals("and the speak key goes with the keys", 0, t.voiceKeys(program.root))
+    }
+
+    @Test fun aSendThatDidNotGoSaysSoUnderTheTakeAndTheirLineKeepsItsPlace() {
+        val t = tile()
+        speakTo(t, "mañana", stopAt = 5.0)
+        val before = hits(t).key()
+        t.clock = 6.0
+        t.tap(program.root, "send")
+        t.fire("sent", Str("""{"n": ${(t.let("sentMark") as Num).v.toLong()}, "r": {"ok": false, "outcome": "too soon"}}"""))
+        val lines = t.lines(program.root)
+        assertTrue("their line stays: $lines", "can you look?" in lines)
+        assertTrue("the answer shows: $lines", "you just replied: wait a minute" in lines)
+        val h = hits(t)
+        val send = h.single { it.label == "send" }
+        val said = lines.indexOf("you just replied: wait a minute")
+        assertTrue("under the send key's row, in the take: $lines", said > lines.indexOf("send"))
+        assertEquals("the speak key did not move", before.y0, h.key().y0, 1e-9)
+        assertTrue("the take is still there to send again: $send", t.text("spoken") == "mañana")
+    }
+
+    @Test fun aNewWordInTheChatDropsTheTakeOnTheTile() {
+        val t = tile()
+        speakTo(t, "mañana")
+        t.set("f", feed(listOf(chat(text = "hello?")) + others))
+        assertEquals("", t.text("voiceFor"))
+        assertEquals("", t.text("spoken"))
+        assertFalse("${t.lines(program.root)}", "mañana" in t.lines(program.root))
+    }
+
+    @Test fun noDrawingOfTheTilesSpeakKeyOrTakeReadsTime() {
+        val t = tile()
+        t.timeReads = 0
+        t.drawEverything(program.root)
+        assertEquals("idle", 0, t.timeReads)
+        t.clock = 3.0
+        t.tap(program.root, mic)
+        t.hear("voice", listening = true, text = "so")
+        t.timeReads = 0
+        t.drawEverything(program.root)
+        assertEquals("listening", 0, t.timeReads)
+        t.clock = 5.0
+        t.tap(program.root, stop)
+        t.dictated("voice", "mañana")
+        t.timeReads = 0
+        t.drawEverything(program.root)
+        assertEquals("with its text", 0, t.timeReads)
+    }
+}

@@ -264,11 +264,13 @@ class OrmusCommsScreenTest {
 
     private fun runs(t: TileHost) = t.actions.filter { it.startsWith("run") }
 
-    @Test fun theSpeakKeyIsOnTheScreensCardWhereTheFieldIsAndNowhereElse() {
+    @Test fun theSpeakKeyIsOnTheScreensCardWhereTheFieldIsAndOnTheTilesCard() {
         val t = speaking()
         assertTrue("${t.lines(screen)}", t.hasKey(screen, mic))
         assertFalse("no send key before a take: ${t.lines(screen)}", t.hasKey(screen, "send"))
-        assertFalse("not on the tile's card", t.hasKey(program.root, mic))
+        // Ormus, 2026-12-01: "add voice to text responses for the WhatsApp response widget": the tile's card has one too,
+        // at the end of its row of quick replies (OrmusCommsTileSpeakTest).
+        assertTrue("and on the tile's card", t.hasKey(program.root, mic))
         for ((why, u) in listOf(
             "no send" to speaking(chat(""", "context": $context""")),
             "replied" to speaking(chat(""", "send": true, "react": ["👍"], "replied": 2""")),
@@ -279,7 +281,7 @@ class OrmusCommsScreenTest {
     @Test fun theSpeakKeyIsMercuriosVoiceKeyNodeNotATextKey() {
         val t = speaking()
         assertEquals(1, t.voiceKeys(screen))
-        assertEquals("none on the tile's card", 0, t.voiceKeys(program.root))
+        assertEquals("one on the tile's card too", 1, t.voiceKeys(program.root))
         val key = LayoutModel(t, program).hits(324, nodes = screen).single { it.label == mic }
         assertEquals("48 dp wide, 46 tall: $key", 48.0, key.x1 - key.x0, 0.01)
         assertEquals(46.0, key.y1 - key.y0, 0.01)
