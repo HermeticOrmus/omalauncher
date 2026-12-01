@@ -8,8 +8,9 @@ import org.junit.Test
 /**
  * The speak key on the comms tile's card (12-comms.owl). Ormus, 2026-12-01: "add voice to text responses for the WhatsApp
  * response widget". Before, the speak row was on the card's screen only, and the tile's card (Saturn's 5x4 tile) had
- * none. Now the speak key ends the row of the tile card's quick replies, the take comes under that row, and only his tap
- * on send sends it. These words go to a person: he reads all of them first, and no tap meant for one key lands on another.
+ * none. Now the tile's card has a speak row too, under its quick replies, where the card fits with it; the take comes
+ * beside the speak key, and only his tap on send sends it. These words go to a person: he reads all of them first, and
+ * no tap meant for one key lands on another.
  */
 class OrmusCommsTileSpeakTest {
     private val program = Compiler.compile(java.io.File("../app/src/main/assets/ormus/widgets/12-comms.owl").readText())
@@ -71,7 +72,7 @@ class OrmusCommsTileSpeakTest {
     /** The voice key's rectangle, whatever its look says now (a mic, bars, bars sweeping). */
     private fun List<LayoutModel.Hit>.key() = single { it.label == mic || it.label == stop || it.label == "…" }
 
-    @Test fun thePickedCardEndsItsRowOfQuickRepliesWithTheSpeakKeyOnAShortTileAndATallOne() {
+    @Test fun thePickedCardHasASpeakRowUnderItsQuickRepliesOnAShortTileAndATallOne() {
         for (height in listOf(300, 600)) {
             val t = tile(height = height)
             assertEquals("height $height: one voice key, Mercurio's node", 1, t.voiceKeys(program.root))
@@ -79,8 +80,9 @@ class OrmusCommsTileSpeakTest {
             val key = h.key()
             val one = h.single { it.label == "1 On it." }
             val two = h.single { it.label == "2 Yes." }
-            assertTrue("height $height: on the row of the keys: $key $one", key.y0 < one.y1 && one.y0 < key.y1)
-            assertTrue("height $height: after them, meeting none: $key $two", key.x0 >= two.x1 && !key.meets(one) && !key.meets(two))
+            assertTrue("height $height: under the keys, meeting none: $key $one $two", key.y0 >= one.y1 && key.y0 >= two.y1 && !key.meets(one) && !key.meets(two))
+            assertEquals("height $height: at the card's left, as the first key", one.x0, key.x0, 0.01)
+            assertTrue("height $height: the keys keep the card's whole width: $one $two", two.x1 > key.x1 + 200)
             assertEquals("height $height: 48 dp wide", 48.0, key.x1 - key.x0, 0.01)
         }
     }
@@ -95,10 +97,28 @@ class OrmusCommsTileSpeakTest {
         assertTrue("the card that came in under the thumb offers its pick key: ${notPicked.lines(program.root)}", notPicked.hasKey(program.root, "show 1 · 2"))
     }
 
-    @Test fun theSpeakKeyAddsAtMostFourDpToTheCard() {
-        val with = hits(tile()).single { it.label == "‹" }
-        val without = hits(tile(listOf(chat(extra = """, "sig": "3f9a1c2b"""")) + others)).single { it.label == "‹" }
-        assertTrue("what is under the card moves by the key's 4 dp at most: $with $without", with.y0 - without.y0 in 0.0..4.0 + 1e-6)
+    @Test fun theSpeakRowTakesItsKeysHeightAndTheCardsGapAndTheCountOfTheTileKnowsIt() {
+        val t = tile(height = 600)
+        val with = hits(t, 600)
+        val without = hits(tile(listOf(chat(extra = """, "sig": "3f9a1c2b"""")) + others, height = 600), 600)
+        val key = with.key()
+        val moved = with.single { it.label == "‹" }.y0 - without.single { it.label == "‹" }.y0
+        assertEquals("what is under the card moves by the speak key and the card's gap: $key", key.y1 - key.y0 + 6, moved, 1e-6)
+        assertEquals("the tile's count of the card's height moves by as much", moved, (t.let("cardHeight") as Num).v - 151, 1e-6)
+    }
+
+    // A 6x4 tile (254 dp) has no room for the speak row under the keys: the tile keeps its keys whole and the screen keeps
+    // the speak row; nothing on the tile is cut or put in a scrolling column.
+    @Test fun aTileTooShortForTheSpeakRowLeavesItToTheScreen() {
+        val t = tile(height = 254)
+        assertEquals("${t.lines(program.root)}", 0, t.voiceKeys(program.root))
+        assertTrue(t.hasKey(program.root, "1 On it.") && t.hasKey(program.root, "2 Yes."))
+        val model = LayoutModel(t, program)
+        val keys = model.hits(336, 230.0).filter { Regex("^[1-9] ").containsMatchIn(it.label) }.map { it.label }
+        assertEquals(listOf("1 On it.", "2 Yes."), keys)
+        assertTrue("no key is cut: ${model.cuts}", keys.none { k -> model.cuts.any { it.endsWith(k.substring(2)) } })
+        assertTrue("nothing scrolls: ${model.hidden}", model.hidden.isEmpty())
+        assertEquals("the screen keeps it", 1, t.voiceKeys(program.screen!!))
     }
 
     @Test fun nothingAboveTheTakeMovesInAnyOfItsStatesAndTheSpeakKeyKeepsItsPlace() {
@@ -136,7 +156,8 @@ class OrmusCommsTileSpeakTest {
         assertTrue("the take, whole, on the tile: $text", "mañana a las 3" in text)
         val send = h.single { it.label == "send" }
         val cancel = h.single { it.label == "cancel" }
-        assertTrue("send and cancel under the speak key, so a double tap on stop never lands on them: $key $send $cancel", send.y0 >= key.y1 && cancel.y0 >= key.y1)
+        assertTrue("send and cancel right of the speak key, so a second tap on stop lands on the key again: $key $send $cancel", send.x0 >= key.x1 && cancel.x0 >= key.x1 && !send.meets(key) && !cancel.meets(key))
+        assertTrue("the text above them: $text", text.indexOf("mañana a las 3") in 0 until text.indexOf("send"))
         assertTrue("nothing went: ${t.actions}", runs(t).isEmpty())
     }
 
@@ -218,14 +239,18 @@ class OrmusCommsTileSpeakTest {
     }
 
     @Test fun theTilesCardScrollsOnlyWhileATakeIsOn() {
-        // A tile shorter than the card needs: idle, what does not fit is cut as before, never put in a column that scrolls
-        // (and would take home's vertical swipes); during a take, the column scrolls.
-        val t = tile(height = 200)
+        // Idle, what does not fit is cut as before, never put in a column that scrolls (and would take home's vertical
+        // swipes); during a take, the column scrolls.
+        val short = tile(height = 200)
+        val idle = LayoutModel(short, program)
+        idle.hits(336, 176.0)
+        assertTrue("a tile shorter than the card needs: nothing scrolls: ${idle.hidden}", idle.hidden.isEmpty())
+        val t = tile()
         val model = LayoutModel(t, program)
-        model.hits(336, 176.0)
+        model.hits(336, 276.0)
         assertTrue("idle: nothing scrolls: ${model.hidden}", model.hidden.isEmpty())
         speakTo(t, "palabra ".repeat(30).trim())
-        model.hits(336, 176.0)
+        model.hits(336, 276.0)
         assertTrue("during a take its send key is reached by scrolling: ${model.hidden}", "send" in model.hidden)
     }
 
@@ -341,9 +366,80 @@ class OrmusCommsTileSpeakTest {
         t.clock = 10.0
         val first = t.tap(program.root, mic)
         assertTrue("a buzz, no speech: $first", first.any { it.startsWith("haptic") } && first.none { it.startsWith("speech") })
-        assertEquals(card, t.text("cardSeen"))
+        assertEquals("the row it saw is the row on screen", t.text("rowShape"), t.text("cardSeen"))
         t.clock = 10.8
         assertEquals(listOf("speech start"), t.tap(program.root, mic))
+    }
+
+    // The same repair on a quick reply (the review of b4ee7549): a reply tap on a row the trigger missed sends nothing.
+    @Test fun aQuickReplyTapOnARowTheTriggerMissedSendsNothingAndStartsTheWait() {
+        val t = TileHost(program, feed(listOf(chat()) + others), height = 300, runWhen = false)
+        t.set("pick", Str(card))
+        t.set("cardSeen", Str("$card|On it.|true"))
+        t.clock = 10.0
+        val first = t.tap(program.root, "1 On it.")
+        assertTrue("a buzz, nothing sent: $first", first.any { it.startsWith("haptic") } && first.none { it.startsWith("run") })
+        assertEquals(t.text("rowShape"), t.text("cardSeen"))
+        t.clock = 10.5
+        assertTrue("the wait holds", t.tap(program.root, "1 On it.").none { it.startsWith("run") })
+        t.clock = 10.8
+        assertEquals(1, t.tap(program.root, "1 On it.").count { it.startsWith("run") })
+    }
+
+    /** The key whose rectangle holds the middle of [old], as the renderer lays the tile out now. */
+    private fun under(
+        t: TileHost,
+        old: LayoutModel.Hit,
+        height: Int,
+    ) = hits(t, height).single { (old.x0 + old.x1) / 2 in it.x0..it.x1 && (old.y0 + old.y1) / 2 in it.y0..it.y1 }
+
+    // The eighth review (b4ee7549): replies that come for the same card (a feed read adds labels to `k|text`) moved its keys,
+    // and no wait started: a tap meant for a key that moved sent a quick reply. Every key of the card now waits 0.7 s after
+    // its row changes.
+    @Test fun repliesThatComeForTheSameCardMakeATapMeantForAnotherKeyWait() {
+        // A card with no quick replies yet: its open key, then the speak row. A reply comes in the open key's place.
+        val none = chat().replace(replies, "[]")
+        val t = tile(listOf(none) + others)
+        val open = hits(t).single { it.label == "open in WhatsApp" }
+        t.clock = 10.0
+        t.set("f", feed(listOf(chat().replace(replies, """[{"n": 1, "label": "${"o".repeat(55)}"}]""")) + others))
+        assertEquals("the same card", card, t.text("cardId"))
+        val came = under(t, open, 300)
+        assertTrue("a quick reply is where the open key was: $came", came.label.startsWith("1 "))
+        t.clock = 10.5
+        assertTrue("0.5 s after: nothing goes", t.tap(program.root, came.label).none { it.startsWith("run") })
+        t.clock = 10.8
+        assertEquals("0.8 s after: it goes", 1, t.tap(program.root, came.label).count { it.startsWith("run") })
+
+        // A tall tile: a second reply stacks under the first, where the speak key was.
+        val one = """[{"n": 1, "label": "On it."}]"""
+        val two = """[{"n": 1, "label": "On it."}, {"n": 2, "label": "Yes, go ahead with the plan."}]"""
+        val u = tile(listOf(chat().replace(replies, one)) + others, height = 600)
+        val key = hits(u, 600).key()
+        u.clock = 20.0
+        u.set("f", feed(listOf(chat().replace(replies, two)) + others))
+        val second = under(u, key, 600)
+        assertTrue("the second reply is where the speak key was: $second", second.label.startsWith("2 "))
+        u.clock = 20.3
+        assertTrue("a tap meant for the speak key sends nothing", u.tap(program.root, second.label).none { it.startsWith("run") })
+        u.clock = 20.8
+        assertEquals(1, u.tap(program.root, second.label).count { it.startsWith("run") })
+
+        // During a take the same reply, under the stop key's old place, is held; the take's send key waits after the change.
+        val v = tile(listOf(chat().replace(replies, one)) + others, height = 600)
+        speakTo(v, "mañana", stopAt = 30.0)
+        val stopped = hits(v, 600).key()
+        v.clock = 32.0
+        v.set("f", feed(listOf(chat().replace(replies, two)) + others))
+        assertEquals("the take stays on the same card", "mañana", v.text("spoken"))
+        val held = under(v, stopped, 600)
+        assertTrue("a quick reply is where the speak key was: $held", held.label.startsWith("2 "))
+        v.clock = 32.5
+        assertTrue("the take's send key waits after the change", v.tap(program.root, "send").none { it.startsWith("run") })
+        v.clock = 32.7
+        assertTrue("the reply is held while the take shows", v.tap(program.root, held.label).none { it.startsWith("run") })
+        v.clock = 32.8
+        assertEquals(1, v.tap(program.root, "send").count { it.startsWith("run") })
     }
 
     @Test fun aBurstOfTapsOnAQuickReplyRightAfterATakeEndedSendsNothing() {
@@ -357,9 +453,9 @@ class OrmusCommsTileSpeakTest {
         }
     }
 
-    // The seventh review (3fab9ea6): the speak key narrows the keys beside it, and a label that showed whole without it
-    // was cut with it, while one tap sends all of it. The key now joins the row only when every label still fits.
-    @Test fun theSpeakKeyNeverCutsAQuickReplysLabel() {
+    // The seventh review (3fab9ea6): the speak key narrowed the keys beside it, and a label that showed whole without it was
+    // cut with it, while one tap sends all of it. The speak row is now under the keys, which keep their whole width.
+    @Test fun theSpeakRowNeverCutsAQuickReplysLabel() {
         val one = """[{"n": 1, "label": "${"o".repeat(55)}"}]"""
         val two = """[{"n": 1, "label": "${"f".repeat(33)}"}, {"n": 2, "label": "ok"}]"""
         for (labels in listOf(one, two)) {
@@ -370,6 +466,7 @@ class OrmusCommsTileSpeakTest {
                 val keys = h.filter { Regex("^[1-9] ").containsMatchIn(it.label) }.map { it.label.substring(2) }
                 assertTrue("height $height: the keys show: ${t.lines(program.root)}", keys.isNotEmpty())
                 assertTrue("height $height: no label is cut: ${model.cuts}", keys.none { k -> model.cuts.any { it.endsWith(k) } })
+                assertEquals("height $height: the tile has its speak row", 1, t.voiceKeys(program.root))
                 assertEquals("height $height: the screen keeps its speak row", 1, t.voiceKeys(program.screen!!))
             }
         }

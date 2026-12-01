@@ -29,7 +29,8 @@ class OrmusCommsScreenTest {
               "projects": [{"name": "PORTALS", "agents": {"blocked": 0, "working": 0, "done": 0, "idle": 0}, "top": [], "chats": [$row]}]}]}}""",
         )
 
-    private fun pinned(row: String = chat()) = TileHost(program, feed(row)).also { it.set("pick", Str(card)) }
+    // The change trigger (`when rowShape != cardSeen`), which this host does not run, has seen the pinned card's row.
+    private fun pinned(row: String = chat()) = TileHost(program, feed(row)).also { it.set("pick", Str(card)); it.set("cardSeen", Str(it.text("rowShape"))) }
 
     private val screen get() = program.screen!!
 
@@ -119,6 +120,8 @@ class OrmusCommsScreenTest {
         val quick = t.drawnNow(screen, "1 On it.")
         // A feed read: Xena wrote again, so the pick is old and Yara's card is in the place before the next draw.
         t.set("f", two(xenaText = "and now?"))
+        // The change trigger, which this host does not run, has seen Yara's row: only the pick keeps the old keys inert.
+        t.set("cardSeen", Str(t.text("rowShape")))
         assertEquals("the typed text does not go to Yara", emptyList<String>(), write())
         assertEquals("nor the reaction", emptyList<String>(), react())
         assertEquals("nor a quick reply", emptyList<String>(), quick())
@@ -206,9 +209,17 @@ class OrmusCommsScreenTest {
         val below = (t.let("below") as Num).v
         assertTrue("the card fits: ${t.let("cardHeight")} of $below", (t.let("cardHeight") as Num).v <= below)
         assertFalse("so the earlier line waits for the screen", "you: dime" in t.lines(program.root))
-        // A tall tile has the room.
-        val tall = TileHost(program, feed(chat().replace(replies, long).replace("can you look?", text)), height = 400)
+        // A 400 dp tile has the room for the speak row under the three stacked keys, and the speak row comes first: the
+        // earlier line waits for the screen there too.
+        val mid = TileHost(program, feed(chat().replace(replies, long).replace("can you look?", text)), height = 400)
+        mid.set("pick", Str("aaaaaaaaaaaa|$text"))
+        assertEquals("the speak row: ${mid.lines(program.root)}", 1, mid.voiceKeys(program.root))
+        assertFalse(mid.lines(program.root).toString(), "you: dime" in mid.lines(program.root))
+        assertTrue((mid.let("cardHeight") as Num).v <= (mid.let("below") as Num).v)
+        // A taller tile has the room for both.
+        val tall = TileHost(program, feed(chat().replace(replies, long).replace("can you look?", text)), height = 440)
         tall.set("pick", Str("aaaaaaaaaaaa|$text"))
+        assertEquals(1, tall.voiceKeys(program.root))
         assertTrue(tall.lines(program.root).toString(), "you: dime" in tall.lines(program.root))
         assertTrue((tall.let("cardHeight") as Num).v <= (tall.let("below") as Num).v)
         // A 6x6 tile (384 dp) with three stacked keys and sg's answer under the card: the answer's line counts too.

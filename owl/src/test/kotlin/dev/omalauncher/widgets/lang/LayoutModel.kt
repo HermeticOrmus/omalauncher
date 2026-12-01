@@ -171,9 +171,16 @@ internal class LayoutModel(
                 var tall = 0.0
                 kids.forEachIndexed { i, k -> tall = max(tall, place(k, 0.0, 0.0, ws[i], innerH, null)[1]) }
                 var xx = x + p[0]
+                // Each child centered on the row's height, unless `align` puts it at the top or the bottom (Render.kt's Row).
+                val share =
+                    when (c.el.props["align"]?.invoke(c.env)?.toString()) {
+                        "top", "start" -> 0.0
+                        "bottom", "end" -> 1.0
+                        else -> 0.5
+                    }
                 kids.forEachIndexed { i, k ->
                     val kh = place(k, 0.0, 0.0, ws[i], innerH, null)[1]
-                    place(k, xx, y + p[1] + (tall - kh) / 2, ws[i], innerH, out)
+                    place(k, xx, y + p[1] + (tall - kh) * share, ws[i], innerH, out)
                     xx += ws[i] + gap
                 }
                 cw = inner

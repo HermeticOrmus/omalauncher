@@ -21,13 +21,16 @@ What this fork adds to the release below it; none of it is in the Play build.
   phone's seconds on one base, read when a handler asks. The comms and Needs you cards count their 0.7 s waits in
   `uptime`, not `time` (which restarts with each frame clock: a tile, its screen, a page composed anew), and stamp them
   when the view changes; neither card reads `time` any more, so neither runs a frame clock.
-- A speak key on the comms tile's card (Ormus, 2026-12-01: "add voice to text responses for the WhatsApp response
-  widget"): it ends the row of quick replies, the whole take comes under that row with send and cancel under it, and
-  only his tap on send sends it. While a take is on (from the mic tap until it is sent, cancelled or ends with no text),
-  the quick replies beside the key are dim and do nothing (and for 0.7 s after it ends, so a double tap on cancel never
-  sends one), and the other chats give the take their room; the key joins the row only when every label beside it
-  still fits its key whole. Quick replies and reactions now also wait 0.7 s after the card turns or the screen opens; the card
-  scrolls only then, so a long take is never cut and home's swipes are not taken otherwise.
+- A speak row on the comms tile's card (Ormus, 2026-12-01: "add voice to text responses for the WhatsApp response
+  widget"): the speak key comes under the quick replies, which keep the card's whole width, and the whole take comes
+  beside the key with send and cancel under it; only his tap on send sends it. The row shows where the card fits with
+  it (a 5x4 tile, a 6x6 one; a 6x4 tile leaves it to the screen), and stays while a take is on. While a take is on (from
+  the mic tap until it is sent, cancelled or ends with no text), the quick replies are dim and do nothing (and for 0.7 s
+  after it ends, so a double tap on cancel never sends one), and the other chats give the take their room. Quick
+  replies and reactions now also wait 0.7 s after the card turns, the screen opens, or the card's replies change (a
+  feed read that adds a reply to the same card moves its keys), and a tap on a row the change trigger missed counts as
+  the change (a buzz, nothing sent). The card scrolls only during a take, so a long take is never cut and home's
+  swipes are not taken otherwise.
 - An "at my desk" key on the decisions card, beside next (Ormus, 2026-11-30: "an option that allows me to mark it as a
   blockage I can only do at my computer so it doesnt keep coming back as the first option"): the ask goes after every
   other one, its header says "at your desk", the headline counts only the asks that still wait (its status says how

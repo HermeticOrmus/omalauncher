@@ -33,12 +33,16 @@ class OrmusCommsTileTest {
             slots[slot("now")] = Num(1_794_166_000.0)
         }
 
-        /** Pins a card by hand, as his tap on "show 1 · 2 · 3" does: the card is its chat and the text he read. */
+        /**
+         * Pins a card by hand, as his tap on "show 1 · 2 · 3" does: the card is its chat and the text he read. Then the
+         * change trigger (`when rowShape != cardSeen`), which this host does not run, sees the row it shows.
+         */
         fun pin(
             k: String,
             text: String = "can you look?",
         ) {
             write(slot("pick"), Str(id(k, text)))
+            write(slot("cardSeen"), budget.run { read(slot("rowShape")) })
         }
 
         /** The next read of the feed, as the 60 s poll brings it, and the `on f` trigger it fires. */

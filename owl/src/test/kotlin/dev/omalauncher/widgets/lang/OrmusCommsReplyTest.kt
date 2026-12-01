@@ -27,7 +27,8 @@ class OrmusCommsReplyTest {
               "projects": [{"name": "PORTALS", "agents": {"blocked": 0, "working": 0, "done": 0, "idle": 0}, "top": [], "chats": [$row]}]}]}}""",
         )
 
-    private fun pinned(row: String) = TileHost(program, feed(row)).also { it.set("pick", Str("aaaaaaaaaaaa|can you look?")) }
+    // The change trigger (`when rowShape != cardSeen`), which this host does not run, has seen the pinned card's row.
+    private fun pinned(row: String) = TileHost(program, feed(row)).also { it.set("pick", Str("aaaaaaaaaaaa|can you look?")); it.set("cardSeen", Str(it.text("rowShape"))) }
 
     @Test fun aKeySendsTheChatsLastWordWithTheReply() {
         val t = pinned(chat("aaaaaaaaaaaa", """, "sig": "3f9a1c2b" """))

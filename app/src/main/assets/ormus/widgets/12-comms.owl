@@ -5,7 +5,7 @@ widget "comms" {
   // The folded card alone needs 230 dp of height: a 4x3 tile (about 190) cannot hold it.
   minSize: 6x4
 
-  meta { owl: 23; description: "The WhatsApp chats that wait on Ormus, one card at a time: who, their last line, how long ago, and his own quick replies as numbered keys that send through sg; a tap on the card opens its screen, with the messages before their last one, reactions and a field to write back; swipe for the next. Under it, the other chats that wait; the tile's screen lists every project's chats and the ones with no project, and its card shows the messages before their last one, reactions on it and a field to write back without opening WhatsApp. A speak key dictates with his own voice: on the tile's card it ends the row of quick replies (which do nothing while a take is on, and the other chats give the take their room), on the screen's card it heads a speak row; the whole text shows under it, with a send key and a cancel key, and only his tap on send, at least 0.7 s after the text shows or anything moves its key, sends it to that chat as a text; the field keeps only what he typed. Another card on screen, or an answer that takes the card's keys away, drops the take and ends the dictation."; version: "1.2"; license: "MIT"; category: "productivity" }
+  meta { owl: 23; description: "The WhatsApp chats that wait on Ormus, one card at a time: who, their last line, how long ago, and his own quick replies as numbered keys that send through sg; a tap on the card opens its screen, with the messages before their last one, reactions and a field to write back; swipe for the next. Under it, the other chats that wait; the tile's screen lists every project's chats and the ones with no project, and its card shows the messages before their last one, reactions on it and a field to write back without opening WhatsApp. A speak key dictates with his own voice: it heads a speak row under the card's keys, on the screen's card and on the tile's where the card fits with it (there the quick replies do nothing while a take is on, and the other chats give the take their room); the whole text shows under it, with a send key and a cancel key, and only his tap on send, at least 0.7 s after the text shows or anything moves its key, sends it to that chat as a text; the field keeps only what he typed. Another card on screen, or an answer that takes the card's keys away, drops the take and ends the dictation."; version: "1.2"; license: "MIT"; category: "productivity" }
 
   // Built on sg (ormus-feeds), where the chat registry, his reply texts and the Periskope key live. The phone only
   // reads the result over the tailnet and names a chat by `k` (the feed's short hash) and a reply by its number.
@@ -53,8 +53,8 @@ widget "comms" {
   state voiceFor = ""
   state spoken = ""
   state spokeAt = -100
-  // When (`uptime`) another card came on screen: the mic does nothing for 0.7 s after it, so a double tap on an arrow
-  // never starts the next card's mic. The first card is no change.
+  // When (`uptime`) another card came on screen, or the card's keys changed (`rowShape`): its keys and the mic do nothing
+  // for 0.7 s after it, so a double tap on an arrow never starts the next card's mic. The first card is no change.
   state cardSeen = ""
   state cardAt = -100
   state cardStarted = false
@@ -92,12 +92,18 @@ widget "comms" {
       }
     }
   }
-  when cardId != cardSeen {
+  // `cardSeen` is the last `rowShape` the trigger saw: another card, or replies that come or go for the same card (the
+  // review of b4ee7549: a feed read adds labels to a card with none, and its keys came under a tap meant for the speak
+  // key). The card's keys wait 0.7 s from it, and a take's send key too, as it moved with them.
+  when rowShape != cardSeen {
     if cardStarted {
       cardAt = uptime
+      if voiceFor != "" && spoken != "" {
+        spokeAt = uptime
+      }
     }
     cardStarted = true
-    cardSeen = cardId
+    cardSeen = rowShape
   }
   // The waits count `uptime`, the phone's seconds, the same for the tile and its screen (`time` restarts with each
   // frame clock, so a stamp taken on one and a tap read on the other gave a wrong wait). The view changes (the screen
@@ -246,35 +252,37 @@ widget "comms" {
   // Every other outcome is red.
   let saidQuiet = said == "sent" || said == "the chat moved on: look again"
   let cardKeys = card == null || card.replied != null || cardSent ? [] : (card.replies ?? [])
-  // The tile's card ends its row of keys with the speak key when it takes his text (ChatCard's `rowMic`): the keys
-  // share 7 characters less. While a take is on for it (`cardTaking`), the other chats and the dots give their room to
-  // the take, which comes under that row.
-  // Only when every label still fits its key beside it (the review of 3fab9ea6): one line each when they fit side by side
-  // on a tall tile, two lines when folded side by side or stacked, the lead key's two lines when only it shows. A label
-  // the narrower key would cut stays whole: the card keeps its row as before, and its screen has the speak row.
-  let micWide = wide - 7
-  let micPer = max(6, floor(micWide / max(1, len(cardKeys))) - 3)
-  let micLeadPer = floor(micWide * 2 / 3) - 3
-  let micFits = len(cardKeys) == 0 || (fold ? (all(cardKeys, o => len(o.label) + 2 <= 2 * micPer) || (len(cardKeys) > 1 && len(cardKeys[0].label) + 2 <= 2 * micLeadPer)) : ((len(cardKeys) <= 3 && all(cardKeys, o => len(o.label) + 2 <= micPer)) || all(cardKeys, o => len(o.label) + 2 <= 2 * micWide)))
-  let cardMic = card != null && pinned && card.replied == null && !cardSent && (card.send ?? false) && micFits
-  let cardTaking = cardMic && takeOn && voiceFor == cardId
-  let keysWide = cardMic ? wide - 7 : wide
-  let cardPer = max(6, floor(keysWide / max(1, len(cardKeys))) - 3)
+  // A picked card that takes his text (`cardTalk`): on the tile, as on its screen, a speak row comes last on the card,
+  // under its keys (the review of b4ee7549: a speak key inside the row of quick replies narrowed them, and a label that
+  // came during a take moved it away). The keys keep their whole width, and a take's text comes under the speak key, so
+  // no key of the card moves as it comes. While a take is on for it (`cardTaking`), the other chats and the dots give
+  // their room to the take.
+  let cardTalk = card != null && pinned && card.replied == null && !cardSent && (card.send ?? false)
+  let cardTaking = cardTalk && takeOn && voiceFor == cardId
+  let cardPer = max(6, floor(wide / max(1, len(cardKeys))) - 3)
   let cardShort = len(cardKeys) <= 3 && all(cardKeys, o => len(o.label) + 2 <= cardPer)
   let cardStack = tall && len(cardKeys) > 0 && !cardShort
   // Folded, a label that does not fit two lines of its third would be cut, and he would send words he cannot read
   // whole: then the lead key takes two thirds of the row and a "more" key opens the screen, where the keys stack.
   let cardFit = all(cardKeys, o => len(o.label) + 2 <= 2 * cardPer)
   let cardLead = fold && len(cardKeys) > 1 && !cardFit
-  let leadPer = floor(keysWide * 2 / 3) - 3
+  let leadPer = floor(wide * 2 / 3) - 3
   let keyRows = fold && len(cardKeys) > 0 && (cardLead ? len(cardKeys[0].label) + 2 > leadPer : !cardShort) ? 2 : 1
   // Their last line wraps once at most on the tile (14 sp mono, about 8.5 dp a character, inside the card's padding).
   let cardTextRows = card == null ? 0 : len(card.text ?? "") > floor(((tileWidth ?? 360) - 44) / 8.5) ? 2 : 1
   // sg's answer takes a line under the card (23 dp) or under the headline (18); not on a folded card, where it takes
   // the place of their last line, and not when "sent" is the keys' row.
   let saidRows = fold || said == "" || busy != "" ? 0 : cardSaid ? (cardSent ? 0 : 23) : 18
-  // The speak key is 46 dp tall, a one-line key 42: beside one row of one-line keys it adds 4.
-  let cardBase = card == null ? 0 : 151 - (fold ? 21 : 0) + (cardStack ? 48 * (len(cardKeys) - 1) : 0) + 20 * (keyRows - 1) + 17 * (cardTextRows - 1) + (cardMic && !cardStack && keyRows == 1 ? 4 : 0)
+  let keysBase = card == null ? 0 : 151 - (fold ? 21 : 0) + (cardStack ? 48 * (len(cardKeys) - 1) : 0) + 20 * (keyRows - 1) + 17 * (cardTextRows - 1)
+  // The speak row: the speak key, 46 dp tall, and the card's gap above it, 6. On the tile only where the card still fits
+  // with it (a short tile keeps its keys whole and leaves the speak key to the screen), and always while a take is on for
+  // the card, so a card that grows during a take never takes its speak key and its take away.
+  let cardMic = cardTalk && (below - keysBase - saidRows >= 52 || cardTaking)
+  let cardBase = keysBase + (cardMic ? 52 : 0)
+  // The shape of the card's keys row: the card, its quick replies' labels and its speak key. When it changes under his
+  // finger (another card, or replies that come or go for the same card, which move the keys and the speak key), every
+  // key of the card waits 0.7 s, as after a swipe.
+  let rowShape = "${cardId}|${join(cardKeys.map(o => o.label), "\n")}|${cardMic}"
   // The one message before their last one on the tile's card: a line of 13 sp with the card's gap, 21 dp as the meta
   // line measures. Only when the card still fits under the head with it, so no key label is cut.
   // saidRows (sg's answer under the card or the headline) reads no card height, so it counts here too.
@@ -352,21 +360,27 @@ widget "comms" {
   // to sg's reply tool as JSON on stdin, so no shell on the way reads it as code. What comes back is read whole,
   // then wrapped as {"n": a number of its own, "r": the tool's answer or null, "x": ssh's exit code}: two equal
   // answers in a row still count as two, and a dropped ssh (nothing read) is still JSON.
-  // `held`: a key of the tile's row, where the speak key sits beside it. While a take is on for this card (it listens,
-  // sg works on it, or its text waits for send) such a key is dim and does nothing, so a tap meant for the speak key
-  // never sends a quick reply to a person.
+  // `held`: a key of the tile's card, where the speak row is under the keys. While a take is on for this card (it
+  // listens, sg works on it, or its text waits for send) such a key is dim and does nothing: replies that come for the
+  // card during a take push the speak key down, and a tap meant for it never sends a quick reply to a person.
   component Reply(c, o, n, strong, held = false) {
     Box {
       fill: width
       onTap: {
         // Only on the card he picked: a feed read can put another chat here before the next draw. And 0.7 s after another
-        // card came or the screen opened or closed (`cardAt`): a double tap that turned the card or opened the screen
-        // never lands its second tap on a quick reply.
+        // card came, its keys changed, or the screen opened or closed (`cardAt`): a double tap that turned the card or
+        // opened the screen, or a tap meant for a key that moved, never lands on a quick reply.
         let me = "${c.k}|${c.text ?? ""}"
         if held && !(takeOn && voiceFor == me) && uptime - freedAt < 0.7 {
           // A take just ended: this tap was likely the second of a double tap on cancel. The wait starts again and the
           // phone buzzes; nothing is sent.
           freedAt = uptime
+          haptic()
+        } else if me == cardId && cardSeen != rowShape {
+          // The change trigger missed this row (its flow saw no change): this tap is the change. It starts the wait and
+          // buzzes, and sends nothing, so the wait after a change always holds.
+          cardSeen = rowShape
+          cardAt = uptime
           haptic()
         } else if busy == "" && pick == me && !(held && takeOn && voiceFor == me) && uptime - cardAt >= 0.7 {
           busy = "${c.k}|${c.text ?? ""}"
@@ -407,9 +421,9 @@ widget "comms" {
     }
   }
 
-  // The speak key (Mercurio's voice key): one tap starts a take for the card he picked, one tap stops it. On the screen's
-  // card it heads the speak row; on the tile's card it ends the row of keys (Ormus, 2026-12-01: "add voice to text
-  // responses for the WhatsApp response widget"), where it takes no height of its own. A take never moves it.
+  // The speak key (Mercurio's voice key): one tap starts a take for the card he picked, one tap stops it. It heads the
+  // speak row, last on the card, on the screen and on the tile (Ormus, 2026-12-01: "add voice to text responses for the
+  // WhatsApp response widget"). A take never moves it.
   component Mic(c) {
     VoiceKey {
       opacity: busy != "" || micBusy || micOff ? 0.45 : 1
@@ -418,10 +432,10 @@ widget "comms" {
         if listening {
           spokeAt = uptime
           speech("stop")
-        } else if me == cardId && cardSeen != cardId {
-          // The card-change trigger missed this card (its flow saw no change): this tap is the change. It starts the
-          // wait and buzzes, and starts nothing, so the wait after a card change always holds.
-          cardSeen = cardId
+        } else if me == cardId && cardSeen != rowShape {
+          // The change trigger missed this row (its flow saw no change): this tap is the change. It starts the wait and
+          // buzzes, and starts nothing, so the wait after a change always holds.
+          cardSeen = rowShape
           cardAt = uptime
           haptic()
         } else if busy == "" && !micBusy && !micOff && me == pick && me == cardId && uptime - spokeAt >= 0.7 && uptime - cardAt >= 0.7 {
@@ -515,14 +529,26 @@ widget "comms" {
     }
   }
 
-  // The speak row, last on the screen's card, so the text that comes moves no key of the card: the speak key (Mic) first,
-  // then what the take brings (Take). The take is drawn whole, no line limit: he reads every word that goes. What is
-  // under the card (the other chats) still moves as the text comes, so the send key waits 0.7 s from the moment the text
-  // shows (`spokeAt`), however long sg took.
-  component Speak(c) {
+  // The speak row, last on the card (the screen's and the tile's), so the text that comes moves no key of the card: the
+  // speak key (Mic) first, then what the take brings (Take). The take is drawn whole, no line limit: he reads every word
+  // that goes. What is under the card (the other chats) still moves as the text comes, so the send key waits 0.7 s from
+  // the moment the text shows (`spokeAt`), however long sg took. `line` and `saidHere` as Take's.
+  // On the tile (`line: false`) the take comes beside the speak key, not under it: a 5x4 tile has room for the take's
+  // text and its send key there, and none under the key. The speak key keeps its place; a second tap of a double tap on
+  // stop lands on it again (a new take waits 0.7 s after the stop), and the send key, right of it, waits 0.7 s too.
+  component Speak(c, line, saidHere) {
     Column {
-      Mic { c: c }
-      Take { c: c; line: true; saidHere: true }
+      if line {
+        Mic { c: c }
+        Take { c: c; line: true; saidHere: saidHere }
+      } else {
+        Row {
+          gap: 8
+          align: top
+          Mic { c: c }
+          Take { c: c; line: false; saidHere: saidHere; weight: 1 }
+        }
+      }
     }
   }
 
@@ -570,7 +596,7 @@ widget "comms" {
   }
 
   // A picked card's keys: its quick replies (the lead one with "more" when a label does not fit, side by side when they
-  // fit, else stacked), or the open key for a chat with none. `held` as Reply's: the tile's keys beside the speak key.
+  // fit, else stacked), or the open key for a chat with none. `held` as Reply's: the tile's keys over its speak row.
   component Keys(c, replies, lead, short, held) {
     Column {
       if len(replies) > 0 && lead {
@@ -620,14 +646,12 @@ widget "comms" {
       // "sent" retires the keys at once: a second tap inside the minute is refused, one after it is a second text.
       let sentNow = answered && said == "sent"
       let replies = c.replied != null || sentNow ? [] : (c.replies ?? [])
-      // A card he picked that takes his text (`send`): the screen's card has the speak row under its keys (`speaks`); the
-      // tile's card ends its row of keys with the speak key (`rowMic`, 56 dp, about 7 characters of a key's label), and
-      // while a take is on for it (`taking`) the take comes under that row.
+      // A card he picked that takes his text (`send`) has the speak row last, under its keys (`speaks`): on the screen
+      // always, on the tile where the card fits with it (`cardMic`). The tile's keys are `held` while a take is on.
       let talk = pinned && c.replied == null && !sentNow && (c.send ?? false)
-      let rowMic = compact && talk && micFits
-      let speaks = !compact && talk
-      let taking = rowMic && takeOn && voiceFor == cid
-      let per = max(6, floor((rowMic ? wide - 7 : wide) / max(1, len(replies))) - 3)
+      let speaks = talk && (!compact || cardMic)
+      let held = compact && speaks
+      let per = max(6, floor(wide / max(1, len(replies))) - 3)
       // On a short tile (`compact` and not `tall`) the meta line folds into the header row, the keys go side by side
       // (a label wraps once), and sg's answer takes the place of their last line. A label that does not fit two
       // lines of its third would be cut: then the lead key has two thirds of the row and a "more" key opens the
@@ -714,22 +738,8 @@ widget "comms" {
           onTap: pick = ids[at]
           Key { word: len(replies) > 0 ? "show ${join(range(len(replies)).map(i => "${i + 1}"), " · ")}" : "write back"; strong: true }
         }
-      } else if rowMic {
-        // On the tile the speak key ends the row of keys: beside one-line keys it adds 4 dp, so the card keeps its room.
-        Row {
-          gap: 8
-          Box {
-            fill: width
-            weight: 1
-            Keys { c: c; replies: replies; lead: lead; short: short; held: true }
-          }
-          Mic { c: c }
-        }
       } else {
-        Keys { c: c; replies: replies; lead: lead; short: short; held: false }
-      }
-      if taking {
-        Take { c: c; line: false; saidHere: !folded }
+        Keys { c: c; replies: replies; lead: lead; short: short; held: held }
       }
       // On the screen: a reaction on their last message and a text of his own, on a card he picked, while the chat
       // waits and takes them (`send`, `react`: the feed says so for the chats sg's reply tool takes them on).
@@ -750,12 +760,14 @@ widget "comms" {
         OpenChat { c: c; word: "open in WhatsApp"; fill: width }
       }
       // The speak row last (see Speak): the card's keys above it never move as a take's text comes. While it is on the
-      // card, or a take is on the tile's card, the line about any send shows under it, so no line comes above its send key.
-      if answered && !folded && !sentNow && !speaks && !taking {
+      // card, the line about any send shows under it, so no line comes above its send key. On the tile the take's live
+      // line shows only while it listens or failed (`line: false`): a tile has little room. A folded card shows sg's
+      // answer in their line's place.
+      if answered && !folded && !sentNow && !speaks {
         Text { text: said; fontSize: 13; color: saidQuiet ? muted : red; maxLines: 2 }
       }
       if speaks {
-        Speak { c: c }
+        Speak { c: c; line: !compact; saidHere: !folded }
       }
     }
   }
