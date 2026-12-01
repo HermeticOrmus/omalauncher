@@ -283,16 +283,20 @@ widget "comms-alqvimia" {
   // the card, so a card that grows during a take never takes its speak key and its take away.
   let cardMic = cardTalk && (below - keysBase - saidRows >= 52 || cardTaking)
   let cardBase = keysBase + (cardMic ? 52 : 0)
-  // The shape of the card's keys row: the card, whether it is pinned, its quick replies' labels and its speak key. When it
-  // changes under his finger (another card, the "show 1 · 2" key that pins it and turns into the quick replies, or
-  // replies that come or go for the same card, which move the keys and the speak key), every key of the card waits
-  // 0.7 s, as after a swipe.
-  let rowShape = "${cardId}|${pinned}|${join(cardKeys.map(o => o.label), "\n")}|${cardMic}"
   // The one message before their last one on the tile's card: a line of 13 sp with the card's gap, 21 dp as the meta
   // line measures. Only when the card still fits under the head with it, so no key label is cut.
   // saidRows (sg's answer under the card or the headline) reads no card height, so it counts here too.
   let tileContext = card != null && len(card.context ?? []) > 0 && below - cardBase - saidRows >= 21
   let cardHeight = cardBase + (tileContext ? 21 : 0)
+  // The shape of the card's keys row and of what is drawn above it: the card, whether it is pinned, sg's answer line under
+  // the headline (`headSaid`), the messages before their last one (all on the screen, the last one on the tile), its
+  // quick replies' labels and its speak key. When it changes under his finger (another card, the "show 1 · 2" key that
+  // pins it and turns into the quick replies, replies or earlier messages that come for the same card, an answer line
+  // that leaves when its card does), the keys and the speak key move, and every key of the card waits 0.7 s, as after a
+  // swipe (the review of 55bdeab7 measured both last ones).
+  let headSaid = said != "" && busy == "" && saidFor != cardId
+  let cardContext = card == null ? "" : join((card.context ?? []).map(l => "${l.me ? "me" : "them"}: ${l.text}"), "\n")
+  let rowShape = "${cardId}|${pinned}|${headSaid}|${tileContext}|${cardContext}|${join(cardKeys.map(o => o.label), "\n")}|${cardMic}"
   let dots = !cardTaking && len(cards) > 1 && below - cardHeight - saidRows >= 40
   // Rows of the other waiting chats under the card; the last slot goes to the "+N more" line when they do not all fit.
   let slots = cardTaking ? 0 : max(0, floor((below - cardHeight - saidRows - (dots ? 40 : 0)) / 28))

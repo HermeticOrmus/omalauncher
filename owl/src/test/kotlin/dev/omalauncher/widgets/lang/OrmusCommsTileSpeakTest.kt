@@ -446,6 +446,48 @@ class OrmusCommsTileSpeakTest {
         assertEquals(1, t.tap(program.screen!!, "👍").count { it.startsWith("run") })
     }
 
+    // The review of 55bdeab7 (low, older than the branch, measured with a probe): a feed read that brings the messages
+    // before their last one for the same card puts a line above its keys; the keys and the speak key move down, and a tap
+    // at the speak key's old top sent quick reply 1 at once.
+    @Test fun earlierMessagesThatComeForTheSameCardMakeItsKeysWait() {
+        val t = tile()
+        val speak = hits(t).key()
+        val atTop = LayoutModel.Hit(speak.x0, speak.y0, speak.x1, speak.y0 + 8, "the speak key's top")
+        t.clock = 10.0
+        t.set("f", feed(listOf(chat(extra = """, "send": true, "sig": "3f9a1c2b", "context": [{"me": false, "text": "hola"}]""")) + others))
+        assertEquals("the same card", card, t.text("cardId"))
+        assertTrue("the earlier line shows: ${t.lines(program.root)}", "Ana: hola" in t.lines(program.root))
+        val came = under(t, atTop, 300)
+        assertTrue("a quick reply is where the speak key's top was: $came", came.label.startsWith("1 "))
+        t.clock = 10.1
+        assertTrue("0.1 s after the read: nothing goes", t.tap(program.root, came.label).none { it.startsWith("run") })
+        t.clock = 10.8
+        assertEquals(1, t.tap(program.root, came.label).count { it.startsWith("run") })
+    }
+
+    // The review of 55bdeab7 (low, older than the branch, measured with a probe): sg's answer about another card shows under
+    // the headline; when that card's chat writes again, the line leaves, the card moves up, and a tap at the bottom of key 1
+    // sent key 2 at once.
+    @Test fun anAnswerLineThatLeavesTheHeadlineMakesTheCardsKeysWait() {
+        val stacked = """[{"n": 1, "label": "On it, give me an hour."}, {"n": 2, "label": "Yes, go ahead with the plan as written."}]"""
+        val ana = chat().replace(replies, stacked)
+        val t = tile(listOf(ana) + others, height = 600)
+        t.set("said", Str("sg refused it: look again"))
+        t.set("saidFor", Str("bbbbbbbbbbbb|later?"))
+        assertTrue("the line under the headline: ${t.lines(program.root)}", "sg refused it: look again" in t.lines(program.root))
+        val one = hits(t, 600).single { it.label == "1 On it, give me an hour." }
+        val atBottom = LayoutModel.Hit(one.x0, one.y1 - 4, one.x1, one.y1, "key 1's bottom")
+        t.clock = 10.0
+        t.fire("f", feed(listOf(ana, chat("bbbbbbbbbbbb", "Ben", "and now?"), chat("cccccccccccc", "Cyn", "ok"), chat("dddddddddddd", "Dan", "and?"))))
+        assertEquals("the line left with Ben's old card", "", t.text("said"))
+        val came = under(t, atBottom, 600)
+        assertTrue("key 2 is where key 1's bottom was: $came", came.label.startsWith("2 "))
+        t.clock = 10.1
+        assertTrue("0.1 s after the read: nothing goes", t.tap(program.root, came.label).none { it.startsWith("run") })
+        t.clock = 10.8
+        assertEquals(1, t.tap(program.root, came.label).count { it.startsWith("run") })
+    }
+
     /** The key whose rectangle holds the middle of [old], as the renderer lays the tile out now. */
     private fun under(
         t: TileHost,
