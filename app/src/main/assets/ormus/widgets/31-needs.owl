@@ -4,7 +4,7 @@ widget "needs" {
   size: 6x4
   minSize: 4x3
 
-  meta { owl: 23; description: "The Needs you cards beside Mercurio: the questions Claude sessions wait on, newest first, one at a time. One numbered key per option answers the card in sg's store (marked via launcher); a card with several picks or more than four options opens the cards page instead. A speak key at the bottom of a picked card dictates with his own voice (the one exception to Mercurio answering agents, Ormus 2026-11-30): the whole text shows, and only his tap on send, at least 0.7 s after the stop tap, after the text shows and after anything changes the card, posts it as the card's answer for that card alone; cancel, or another card on screen, drops it. A tap on the card opens Mercurio; swipe for the next."; version: "1.0"; license: "MIT"; category: "productivity" }
+  meta { owl: 23; description: "The Needs you cards beside Mercurio: the questions Claude sessions wait on, newest first, one at a time. One numbered key per option answers the card in sg's store with one tap (marked via launcher), and the list is read again at once so the next card comes; a key does nothing for 0.7 s after another card comes on screen (a swipe, or a card that left); a card with several picks or more than four options opens the cards page instead. A speak key at the bottom of a picked card dictates with his own voice (the one exception to Mercurio answering agents, Ormus 2026-11-30): the whole text shows, and only his tap on send, at least 0.7 s after the stop tap, after the text shows and after anything changes the card, posts it as the card's answer for that card alone; cancel, or another card on screen, drops it. A tap on the card opens Mercurio; swipe for the next."; version: "1.0"; license: "MIT"; category: "productivity" }
 
   // The store itself (ormus-platform apps/needs-you on sg), not a feed copy: its web listener lets his phone alone
   // list and answer, so the question text never leaves that gate. The phone reads it over the tailnet.
@@ -41,24 +41,33 @@ widget "needs" {
         spoken = ""
       }
     }
+    // The card is done (answered here, or closed or gone elsewhere): the list is read again now, not at its next minute,
+    // so the next card comes on screen at once, its keys live 0.7 s after it shows.
+    if sent.ok || sent.code == 409 || sent.code == 404 {
+      refresh()
+    }
   }
-  let said = sent == null ? "" : sent.ok ? "answered" : sent.code == 409 ? "already closed" : sent.code == 403 ? "this phone may not answer" : sent.code == -1 ? "sg did not answer" : "refused: ${sent.out != null && sent.out.error != null ? sent.out.error : sent.code}"
+  let said =sent == null ? "" : sent.ok ? "answered" : sent.code == 409 ? "already closed" : sent.code == 403 ? "this phone may not answer" : sent.code == -1 ? "sg did not answer" : "refused: ${sent.out != null && sent.out.error != null ? sent.out.error : sent.code}"
 
   let listed = f != null && f.ok && f.out != null && f.out.asks != null
   // The store lists the open cards oldest first; the newest one is what he is likely being asked now.
   let cards = listed ? reverse(f.out.asks) : []
   let ids = cards.map(c => c.id)
-  // `pick` is the card shown, by its id, so a card keeps its place when the list changes under it. Only a picked card
-  // has live keys: a refresh that puts another card in its place cannot take a tap meant for the one he read.
+  // `pick` is the card shown, by its id, so a card keeps its place when the list changes under it. Only the picked card
+  // has live keys, and only 0.7 s after it came on screen: a refresh that puts another card in its place cannot take a
+  // tap meant for the one he read.
   state pick = ""
   state dragX = 0
   let found = indexOf(ids, pick)
   let pinned = found != null && found >= 0
   let at = pinned ? found : 0
   let card = len(cards) > 0 ? cards[at] : null
-  // The first card is picked as the list comes in. `when` runs also when it is already true as the tile starts; an
-  // `on f` would not run for the first list, nor again while the store's list stays the same.
-  when pick == "" && len(ids) > 0 {
+  // The card on screen is always the picked one (Ormus, 2026-12-01: "one click multiple choice for needs you cards"): the
+  // first card as the list comes in, and the card shown when the picked one leaves (answered, or withdrawn by its
+  // session), so its keys answer with one tap. What keeps a tap meant for the card that left off the one that came is
+  // the wait below (`cardAt`): a key does nothing for 0.7 s after another card comes on screen. `when` runs also when it
+  // is already true as the tile starts; an `on f` would not run for the first list, nor again while the list stays the same.
+  when !pinned && len(ids) > 0 {
     pick = ids[0]
   }
   // Dictation (Ormus, 2026-11-30: "add another option for all cards where I can speak into it"). The launcher's own
@@ -142,14 +151,21 @@ widget "needs" {
     }
   }
 
-  // One option, numbered. It sends the label the key shows, nothing typed on the phone.
+  // One option, numbered. It sends the label the key shows, nothing typed on the phone. One tap answers: the key does
+  // nothing for 0.7 s after another card came on screen (a swipe, or the list putting one in the place of a card that
+  // left), so a tap meant for the card he read never lands on the one that took its place.
   component Answer(c, o, n, strong) {
     Box {
       fill: width
       onTap: {
+        // The clock restarted (the tile drawn anew): time counts from that restart, which came after the stamp, so the
+        // wait counts from it too.
+        if time < cardAt {
+          cardAt = 0
+        }
         // Only the card on screen, not one already answered, and only the label that card has at this place now.
         let live = c.options ?? []
-        if !pending && pinned && c.id == pick && !(sentFor == c.id && answered) && n <= len(live) && live[n - 1].label == o.label {
+        if !pending && pinned && c.id == pick && c.id == cardKey && time - cardAt >= 0.7 && !(sentFor == c.id && answered) && n <= len(live) && live[n - 1].label == o.label {
           sentFor = c.id
           sentTime = now ?? 0
           sent = null
@@ -284,13 +300,6 @@ widget "needs" {
           fill: width
           onTap: url("https://sg.tailb43a3a.ts.net/needs/")
           Key { word: "answer on the cards page"; strong: true }
-        }
-      } else if !pinned {
-        // The card came in under the thumb, not by his hand: one tap picks it, and its keys show.
-        Box {
-          fill: width
-          onTap: pick = c.id
-          Key { word: "show ${join(range(len(opts)).map(i => "${i + 1}"), " · ")}"; strong: true }
         }
       } else if side {
         Row {

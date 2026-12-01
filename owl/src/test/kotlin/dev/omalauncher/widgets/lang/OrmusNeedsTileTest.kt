@@ -191,14 +191,94 @@ class OrmusNeedsTileTest {
         assertFalse("the oldest is not shown: $lines", "Ship the old thing?" in lines)
     }
 
-    @Test fun anUnpickedCardOffersOnlyThePickKey() {
-        val t = Tile(store(older, newest))
-        val lines = t.lines()
-        assertTrue("$lines", "show 1 · 2" in lines)
-        assertFalse("no answer key before the card is picked: $lines", "1 tile" in lines)
-        val taps = t.taps()
-        assertTrue("a tap picks it and sends nothing: $taps", taps.none { it.startsWith("post") })
-        assertEquals("the pick key picked the card", "c3new", (t.let("pick") as Str).v)
+    // One tap answers (Ormus, 2026-12-01: "one click multiple choice for needs you cards"). Before, a card the list put in
+    // the place of one that left (221 of 236 cards so far were withdrawn by their sessions) showed a "show 1 · 2" key
+    // first. Now the card on screen is always the picked one, and what keeps a tap meant for the card that left off the
+    // one that came is time: every key waits 0.7 s after another card comes on screen.
+    private fun oneTap(vararg asks: String) = TileHost(program, store(*asks), now = NOW, runWhen = true)
+
+    private fun TileHost.posted(word: String) = tap(program.root, word).filter { it.startsWith("post") }
+
+    @Test fun theCardThatTakesThePlaceOfOneThatLeftIsPickedWithItsKeysAndNoShowKey() {
+        val t = oneTap(older, newest)
+        t.clock = 3.0
+        assertEquals("the first list picks the newest", "c3new", t.text("pick"))
+        t.set("f", store(older))
+        val lines = t.lines(program.root)
+        assertEquals("its session withdrew it: the card now shown is picked", "a1old", t.text("pick"))
+        assertTrue("its keys show at once: $lines", t.hasKey(program.root, "1 yes") && t.hasKey(program.root, "2 no"))
+        assertFalse("no show key: $lines", lines.any { it.startsWith("show ") })
+    }
+
+    @Test fun theFirstCardAnswersWithOneTap() {
+        val t = oneTap(older, newest)
+        t.clock = 0.2
+        assertEquals(listOf("""post https://sg.tailb43a3a.ts.net/needs/api/asks/c3new/answer {"choice":["tile"],"via":"launcher"}"""), t.posted("1 tile"))
+    }
+
+    @Test fun aKeyOfACardThatCameUnderTheThumbAnswersOnlySevenTenthsOfASecondAfterItCame() {
+        val t = oneTap(older, newest)
+        t.clock = 10.0
+        t.set("f", store(older))
+        t.clock = 10.6
+        assertTrue("0.6 s after it came: the tap was meant for the card that left", t.posted("1 yes").isEmpty())
+        t.clock = 10.75
+        assertEquals(listOf("""post https://sg.tailb43a3a.ts.net/needs/api/asks/a1old/answer {"choice":["yes"],"via":"launcher"}"""), t.posted("1 yes"))
+    }
+
+    @Test fun aKeyWaitsSevenTenthsOfASecondAfterASwipeToAnotherCard() {
+        val t = oneTap(older, newest)
+        t.clock = 5.0
+        t.set("dragX", Num(-100.0))
+        t.dragEnd(program.root, 0.0)
+        assertEquals("a1old", t.text("pick"))
+        t.clock = 5.5
+        assertTrue("a tap at the end of a flick sends nothing", t.posted("1 yes").isEmpty())
+        t.clock = 5.71
+        assertEquals(1, t.posted("1 yes").size)
+    }
+
+    @Test fun aClockRestartedAfterTheCardCameCountsTheWaitFromTheRestart() {
+        val t = oneTap(older, newest)
+        t.clock = 30.0
+        t.set("f", store(older))
+        // The tile is drawn anew: its clock starts again at 0, under the stamp of 30. The card came before the restart,
+        // so the wait counts from the restart: never a key dead for good, never one live at once.
+        t.clock = 0.1
+        assertTrue("0.1 s after the restart", t.posted("1 yes").isEmpty())
+        t.clock = 0.8
+        assertEquals(1, t.posted("1 yes").size)
+    }
+
+    @Test fun aCardDoneHereOrElsewhereReadsTheListAgainAtOnce() {
+        for ((reply, again) in listOf(
+            ok to true,
+            """{"code": 409, "ok": false, "out": {"error": "this ask is answered"}, "err": ""}""" to true,
+            """{"code": 404, "ok": false, "out": {"error": "no such ask"}, "err": ""}""" to true,
+            """{"code": 403, "ok": false, "out": {"error": "this device may not answer"}, "err": ""}""" to false,
+            """{"code": -1, "ok": false, "out": null, "err": "timeout"}""" to false,
+        )) {
+            val t = oneTap(older, newest)
+            t.clock = 2.0
+            assertEquals(1, t.posted("1 tile").size)
+            t.actions.clear()
+            t.set("sent", Json.parse(reply))
+            assertEquals("$reply: ${t.actions}", again, t.actions.any { it.trim() == "refresh" })
+        }
+    }
+
+    @Test fun theNextCardAfterAnAnswerTakesOneTapOnceItsWaitIsOver() {
+        val t = oneTap(older, newest)
+        t.clock = 2.0
+        assertEquals(1, t.posted("1 tile").size)
+        t.set("sent", Json.parse(ok))
+        t.clock = 2.4
+        t.set("f", store(older))
+        assertTrue("answered, in the headline: ${t.lines(program.root)}", "answered" in t.lines(program.root))
+        t.clock = 2.8
+        assertTrue("0.4 s after the next card came", t.posted("1 yes").isEmpty())
+        t.clock = 3.2
+        assertEquals(listOf("""post https://sg.tailb43a3a.ts.net/needs/api/asks/a1old/answer {"choice":["yes"],"via":"launcher"}"""), t.posted("1 yes"))
     }
 
     @Test fun aPickedCardHasOneNumberedKeyPerOptionAndAKeySendsItsLabelViaLauncher() {
@@ -266,7 +346,8 @@ class OrmusNeedsTileTest {
         t.replied("c3new", """{"code": 200, "ok": true, "out": {"id": "c3new", "state": "answered", "via": "launcher"}, "err": ""}""")
         val lines = t.lines()
         assertTrue("$lines", "answered" in lines)
-        assertTrue("the next card shows, not picked: $lines", "Ship the old thing?" in lines && "show 1 · 2" in lines)
+        assertTrue("the next card shows with its keys: $lines", "Ship the old thing?" in lines && "1 yes" in lines)
+        assertFalse("and no show key: $lines", lines.any { it.startsWith("show ") })
     }
 
     @Test fun aStoreThatRefusesOrDoesNotAnswerSaysSoAndShowsNoCard() {
@@ -347,11 +428,16 @@ class OrmusNeedsTileTest {
 
     private fun posts(t: TileHost) = t.actions.filter { it.startsWith("post") }
 
-    @Test fun aPickedCardOffersTheSpeakKeyAndAnUnpickedOneDoesNot() {
+    @Test fun theCardOnScreenOffersTheSpeakKeyAndOneThatCameUnderTheThumbWaitsItsSevenTenths() {
         assertTrue("${speakTile(newest).lines(program.root)}", speakTile(newest).hasKey(program.root, mic))
-        val unpicked = TileHost(program, store(older, newest), now = NOW, runWhen = true)
-        unpicked.set("pick", Str("gone"))
-        assertTrue("a card that came in under the thumb offers its pick key only: ${unpicked.lines(program.root)}", unpicked.hasKey(program.root, "show 1 · 2") && !unpicked.hasKey(program.root, mic))
+        val came = TileHost(program, store(older, newest), now = NOW, runWhen = true)
+        came.clock = 4.0
+        came.set("f", store(older))
+        assertTrue("the card the list put in the place of one that left is picked, with its speak key: ${came.lines(program.root)}", came.hasKey(program.root, mic) && came.text("pick") == "a1old")
+        came.clock = 4.5
+        assertTrue("its mic waits 0.7 s after it came", came.tap(program.root, mic).isEmpty())
+        came.clock = 4.8
+        assertEquals(listOf("speech start"), came.tap(program.root, mic))
         val multi = ask("e5multi", "Which ones?", "2026-11-12T14:00:00+00:00", listOf("a", "b"), multi = true)
         val m = TileHost(program, store(multi), now = NOW, runWhen = true).also { it.set("pick", Str("e5multi")) }
         assertTrue("a card with no keys takes a spoken answer too: ${m.lines(program.root)}", m.hasKey(program.root, mic))
@@ -363,7 +449,7 @@ class OrmusNeedsTileTest {
         val key = LayoutModel(t, program).hits(324).single { it.label == mic }
         assertEquals("48 dp wide, 46 tall: $key", 48.0, key.x1 - key.x0, 0.01)
         assertEquals(46.0, key.y1 - key.y0, 0.01)
-        assertEquals("not on a card that came in under the thumb", 0, TileHost(program, store(older, newest), now = NOW, runWhen = true).also { it.set("pick", Str("gone")) }.voiceKeys(program.root))
+        assertEquals("one on a card that came in under the thumb, as on any card on screen", 1, TileHost(program, store(older, newest), now = NOW, runWhen = true).also { it.set("pick", Str("gone")) }.voiceKeys(program.root))
     }
 
     @Test fun aFailedTakeIsOneRedLineWithDismissThatClearsItAndCancels() {
