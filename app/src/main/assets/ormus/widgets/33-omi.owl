@@ -13,9 +13,10 @@ widget "omi" {
 
   let data = f != null && f.ok && f.out != null && f.out.receiver != null ? f.out : null
   let conv = data != null ? data.conversations : null
-  let age = data != null ? data.last_chunk_age_s : null
+  // The age is counted on the phone from the chunk's own time, so a feed that is minutes old cannot say "5s ago".
+  let age = data == null ? null : data.last_chunk_at != null && now != null ? max(0, now - data.last_chunk_at) : data.last_chunk_age_s
   let stale = data != null && now != null && now - data.generated > 300
-  let recording = data != null && data.recording && !stale
+  let recording = data != null && data.receiver == "active" && age != null && age <= 180
   let ageText = age == null ? "no chunk yet" : age < 60 ? "${age}s ago" : age < 3600 ? "${floor(age / 60)}m ago" : "${floor(age / 3600)}h ago"
   let hours = data != null ? floor(data.audio_min_today / 60) : 0
   let minutes = data != null ? data.audio_min_today - hours * 60 : 0
@@ -48,11 +49,14 @@ widget "omi" {
           Text { text: "${open} to decide"; style: small; color: accent; maxLines: 1 }
         }
       }
-      Text {
-        text: "${conv.scribe} in Scribe · ${conv.kept} kept private · ${conv.working + conv.parked} in progress"
-        style: small
-        color: muted
-        maxLines: 1
+      Row {
+        gap: 6
+        align: center
+        Text { text: "${conv.scribe} in Scribe · ${conv.kept} kept private · ${conv.working} in progress"; style: small; color: muted; maxLines: 1 }
+        // Failed 5 times, waits for a person: gold (the house's warning), never red; red is for the alert.
+        if conv.parked > 0 {
+          Text { text: "· ${conv.parked} parked"; style: small; color: accent; maxLines: 1 }
+        }
       }
     }
     if trouble != null {
