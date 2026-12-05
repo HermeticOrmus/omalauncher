@@ -15,7 +15,7 @@ What this fork adds to the release below it; none of it is in the Play build.
   and buzzes, so a burst of taps never answers an ask he did not read. The keys wait as well from the moment a send's
   answer comes (or the clock frees a send with none): while it was on its way they were dim, and the next ask can have
   come meanwhile. So do they when a read moves the choices of the same ask (the reMarkable mark, the bring-back row,
-  the reMarkable line). The first ask the tile shows waits too, and a
+  the reMarkable line, which now has a fixed height so its own length moves nothing). The first ask the tile shows waits too, and a
   tap on an ask the change trigger missed counts as the change (a buzz, nothing sent). The waits count `uptime`; the
   tile reads `time` nowhere, so it runs no frame clock, and the "tap show again" line after a redraw is gone with it.
 - An "ignore" key on the decisions card, beside next and "at my desk" (Ormus, 2026-12-05: "the wait on you widget needs

@@ -256,6 +256,76 @@ class OrmusDecisionsTileTest {
         assertTrue("the new version is not answered by the tap that follows", u.tapAll(program.root).none { it.startsWith("run") })
     }
 
+    /**
+     * The second review (of f558e237) moved the stamp so that only some kinds of answer set the wait, and no test
+     * failed. Every answer that frees the keys starts the wait: one with no word from sg (a dropped ssh, an empty or a
+     * non-JSON output), and a refusal for the ask that is still on screen.
+     */
+    @Test fun everyKindOfAnswerThatFreesTheKeysStartsTheWait() {
+        // The next ask came on screen during the send; the answer holds no word from sg.
+        for (reply in listOf<(Int) -> Value>({ m -> answer("null", n = m) }, { m -> Str("""{"n": $m, "r": null, "x": 255}""") }, { _ -> Str("ssh: connect to host sg: timed out") }, { _ -> Str("") })) {
+            val t = tile(feed(first, second))
+            assertEquals(1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
+            val mark = (t.let("sentMark") as Num).v.toInt()
+            t.clock = 2.0
+            t.set("f", feed(second))
+            t.clock = 3.2
+            val value = reply(mark)
+            t.fire("reply", value)
+            assertEquals("$value frees the keys", "", t.text("busy"))
+            t.clock = 3.3
+            val early = t.tap(program.root, "1 sg")
+            assertTrue("$value, 0.1 s after: $early", early.none { it.startsWith("run") })
+            t.clock = 4.1
+            assertTrue("$value, after the wait", t.tap(program.root, "1 sg").single { it.startsWith("run") }.contains(""""id":"d2""""))
+        }
+        // The ask he answered is still on screen and sg refused, or said nothing: a second tap of a double tap sends nothing.
+        for (r in listOf("""{"ok": false, "r": "refused", "why": "not yours"}""", "null")) {
+            val t = tile(feed(first, second))
+            assertEquals(1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
+            val mark = (t.let("sentMark") as Num).v.toInt()
+            t.clock = 3.2
+            t.fire("reply", answer(r, n = mark))
+            assertEquals(keyFirst, t.text("pick"))
+            t.clock = 3.3
+            assertTrue("$r, 0.1 s after", t.tap(program.root, "2 drop").none { it.startsWith("run") })
+            t.clock = 4.1
+            assertEquals("$r, after the wait", 1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
+        }
+    }
+
+    /**
+     * The reMarkable line under the card is one or two lines long, and its length changes by itself (the document's
+     * name, the count, "sent 9m ago" to "sent 10m ago"). The card's room must not: a card scrolled to its end would
+     * move under the finger with no wait (the second review). So what is out of view is the same for both lengths.
+     */
+    @Test fun theCardsRoomDoesNotDependOnTheLengthOfTheRemarkableLine() {
+        fun doc(
+            name: String,
+            review: Int,
+        ) = """[{"src": "TMS", "doc": "$name", "sent": ${(now - 540).toLong()}, "review": $review}]"""
+        val long = "The replay plan for the ledger with the audit trail and every host"
+        var cutSome = false
+        for (scale in listOf(1.0, 1.3)) {
+            for (height in 150..420 step 6) {
+                fun outOfView(
+                    name: String,
+                    review: Int,
+                ): List<String> {
+                    val t = tile(feed(first, second, remarkable = doc(name, review)), width = 324, height = height)
+                    val model = LayoutModel(t, program, scale)
+                    model.hits(324, height.toDouble())
+                    return model.hidden.toList()
+                }
+                // "On your reMarkable: Plan" is one line at this width; the long one with its count is two.
+                val a = outOfView("Plan", 0)
+                assertEquals("scale $scale, height $height", a, outOfView(long, 2))
+                if (a.isNotEmpty()) cutSome = true
+            }
+        }
+        assertTrue("some height puts a key out of view, or the test compares nothing", cutSome)
+    }
+
     @Test fun whenTheClockFreesTheKeysOfASendWithNoAnswerTheyWaitFromThen() {
         val t = tile(feed(first))
         t.set("busy", Str(keyFirst))

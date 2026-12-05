@@ -4,7 +4,7 @@ widget "decisions-omi" {
   size: 6x3
   minSize: 4x3
 
-  meta { owl: 23; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, in the feed's order (the lowest rank first). A tall tile (480 dp) also lists the first three, a tap on one shows it, and says when the last digest went or that its upload failed. Each ask shows its choices as keys, the recommended one first and in gold; one tap on a choice sends it to sg's decide tool, which sends it to the orchestrator. A key does nothing for 0.7 s after another ask comes on screen or the tile comes into view, and a tap too soon starts that wait again and buzzes. The phone sends a choice's number, never text of its own; the one exception is words he speaks: a speak key at the bottom of an ask with a signature dictates with his own voice, shows the line sg will type, Answer to <id>: and the text, and only his tap on send, at least 0.7 s after the stop tap, after the text shows and after anything changes the card, sends it to the same tool, for that ask alone; a tap on cancel, or another ask on screen, drops it. An at-my-desk key beside next marks an ask he can only do at his computer: it goes after every other ask, its header says so, and the same key brings it back to the top; the mark stays on the phone, across restarts, until the ask changes or is gone, and nothing is sent. An ignore key beside it takes an ask off the tile without an answer: nothing is sent and no agent is told; it stays off, across restarts, until the ask changes or is gone, and a key under that row brings the ignored asks back. The Omi pendant's action cards have this same tile for themselves (33-decisions-omi.owl shows that one source), and the decisions tile (32-decisions.owl) leaves them out. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.2"; license: "MIT"; category: "productivity" }
+  meta { owl: 23; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, in the feed's order (the lowest rank first). A tall tile (480 dp) also lists the first three, a tap on one shows it, and says when the last digest went or that its upload failed. Each ask shows its choices as keys, the recommended one first and in gold; one tap on a choice sends it to sg's decide tool, which sends it to the orchestrator. A key does nothing for 0.7 s after another ask comes on screen, the tile comes into view, a send's answer comes or the clock frees a send with no answer, and a tap too soon starts that wait again and buzzes. The phone sends a choice's number, never text of its own; the one exception is words he speaks: a speak key at the bottom of an ask with a signature dictates with his own voice, shows the line sg will type, Answer to <id>: and the text, and only his tap on send, at least 0.7 s after the stop tap, after the text shows and after anything changes the card, sends it to the same tool, for that ask alone; a tap on cancel, or another ask on screen, drops it. An at-my-desk key beside next marks an ask he can only do at his computer: it goes after every other ask, its header says so, and the same key brings it back to the top; the mark stays on the phone, across restarts, until the ask changes or is gone, and nothing is sent. An ignore key beside it takes an ask off the tile without an answer: nothing is sent and no agent is told; it stays off, across restarts, until the ask changes or is gone, and a key under that row brings the ignored asks back. The Omi pendant's action cards have this same tile for themselves (33-decisions-omi.owl shows that one source), and the decisions tile (32-decisions.owl) leaves them out. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.2"; license: "MIT"; category: "productivity" }
 
   // sg's decisions feed (ormus-feeds): the open asks of each orchestrator and the documents on the reMarkable. It is
   // read-only; an answer goes through the decide tool below, which checks it all again.
@@ -71,8 +71,8 @@ widget "decisions-omi" {
   state spokeAt = -100
   state sayText = false
   // When (`uptime`, the phone's seconds: one base for the tile wherever it is drawn) another ask came on screen, the
-  // card's shape changed or the tile came back into view: the choices, the mic, the desk key and the ignore key do
-  // nothing for 0.7 s after it. `cardSeen` is the last `shape` the trigger below saw. The first ask the tile shows
+  // card's shape changed, the tile came into view or left it, a send's answer came, or the clock freed a send with no
+  // answer: the choices, the mic, the desk key and the ignore key do nothing for 0.7 s after it. `cardSeen` is the last `shape` the trigger below saw. The first ask the tile shows
   // starts the wait as any other: it comes under a thumb as much.
   state cardSeen = ""
   state cardAt = -100
@@ -744,11 +744,19 @@ widget "decisions-omi" {
       }
     }
     if rm != null {
-      Row {
-        gap: 8
-        align: center
-        Text { text: rmLine; fontSize: 12; color: muted; weight: 1; maxLines: 2 }
-        Text { text: rmAgo; fontSize: 12; color: muted; maxLines: 1 }
+      // A fixed height, as the digest line has: the line is one or two lines long, and its length changes by itself
+      // (the document's name, the count, "sent 9m ago" to "sent 10m ago"). The card's room above it must not change
+      // with it: a card scrolled to its end would move with no wait (the review of f558e237). 42 dp holds two lines
+      // at font scale 1.3. So only the line coming or going changes the room, and `shape` holds that.
+      Box {
+        fill: width
+        height: 42
+        Row {
+          gap: 8
+          align: center
+          Text { text: rmLine; fontSize: 12; color: muted; weight: 1; maxLines: 2 }
+          Text { text: rmAgo; fontSize: 12; color: muted; maxLines: 1 }
+        }
       }
     }
   }
