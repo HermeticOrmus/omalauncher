@@ -75,4 +75,14 @@ class OrmusOmiTileTest {
         assertEquals("accent", t.colorOfText(program.root, "· 2 parked"))
         assertFalse("none parked, none shown", tile(feed(parked = 0)).lines(program.root).any { it.contains("parked") })
     }
+
+    // The phone drew only "last chunk 22s ago" from this tile (preview of 2a7fa6bc, owl 8). Below owl 10 a Text in a Row
+    // is as wide as the whole row unless it has width, weight or fill (widgets/render/Render.kt), so the header's bare
+    // right-hand Text squeezed the left one to nothing, and the audio and conversations rows did the same. Since owl 10
+    // such a Text is as wide as its text. The tile has bare Texts in Rows, so its level must be 10 or more; it takes the
+    // level of the tiles that draw on the phone (31-needs, 32-decisions).
+    @Test fun theTileIsAtTheLevelWhereABareTextInARowIsAsWideAsItsText() {
+        assertTrue("owl ${program.level}: a bare Text in a Row fills the row below owl 10", program.level >= 10)
+        assertEquals(23, program.level)
+    }
 }
