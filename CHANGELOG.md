@@ -12,7 +12,10 @@ What this fork adds to the release below it; none of it is in the Play build.
   option"). The decisions tile has no "show 1 · 2" key any more: each choice is a key from the start, and a key does
   nothing for 0.7 s after another ask comes on screen (next, a swipe, a row of the list, an answer, a feed read that
   changes the ask or its recommendation) or the tile comes into or leaves view; a tap too soon starts that wait again
-  and buzzes, so a burst of taps never answers an ask he did not read. The first ask the tile shows waits too, and a
+  and buzzes, so a burst of taps never answers an ask he did not read. The keys wait as well from the moment a send's
+  answer comes (or the clock frees a send with none): while it was on its way they were dim, and the next ask can have
+  come meanwhile. So do they when a read moves the choices of the same ask (the reMarkable mark, the bring-back row,
+  the reMarkable line). The first ask the tile shows waits too, and a
   tap on an ask the change trigger missed counts as the change (a buzz, nothing sent). The waits count `uptime`; the
   tile reads `time` nowhere, so it runs no frame clock, and the "tap show again" line after a redraw is gone with it.
 - An "ignore" key on the decisions card, beside next and "at my desk" (Ormus, 2026-12-05: "the wait on you widget needs
@@ -20,13 +23,15 @@ What this fork adds to the release below it; none of it is in the Play build.
   ignored. It stays off, across restarts, until an agent changes the ask or it is gone. Nothing is sent and no agent is
   told: the ask stays open in its orchestrator's queue. A "show N ignored" key under that row (and in the empty tile)
   brings them all back, each at its place in the feed's order, so an ask ignored by a slip is never lost. Next, the
-  desk key and the ignore key share the row in 5, 11 and 7 parts.
+  desk key and the ignore key share the row in 5, 12 and 7 parts. With desk marks and ignored asks the status says the
+  desk count alone, as before, so the headline stays whole; the bring-back key says the ignored count.
 - The Omi pendant's action cards have a tile of their own (Ormus, 2026-12-05: "Omi actions should be in a separate
   widget to the main wait on you widget"; "under the today widget there is space"): `33-decisions-omi.owl`, the
   decisions tile with four lines changed (its name, its page, its size and `only`, the one source it shows;
   `scripts/ormus-decisions-tiles.sh` writes it and a test pins it). The decisions tile leaves that source out. Both
-  read sg's one decisions feed and each says only its own sources' asks, errors (the feed's new `source_errors` rows; a
-  feed without them gives the whole count), digests and reMarkable documents. The Omi tile's headline reads "N Omi
+  read sg's one decisions feed and each says only its own sources' asks, errors (the feed's new `source_errors` rows:
+  the Omi tile says its row, the decisions tile the whole count less that row; a feed without the rows gives the whole
+  count on both), digests and reMarkable documents. The Omi tile's headline reads "N Omi
   actions" and is never red, and only the decisions tile posts sg's notices. A new widget file goes by its own `page:`
   and `size:`: page 2 of now (the chats and Today on Saturn), 6x3.
 - One tap answers a Needs you card (Ormus, 2026-12-01: "one click multiple choice for needs you cards"). The card the

@@ -215,7 +215,95 @@ class OrmusDecisionsTileTest {
         val card = t.lines(program.root)
         assertTrue("$card", "Which host runs the replay?" in card && "1 sg" in card)
         assertEquals("the reason is in the headline, not on this ask's card", "refused: not yours", card.single { it.startsWith("refused") })
-        assertEquals("a tap now sends for the ask on screen only", """"id":"d2"""", Regex(""""id":"d\d"""").find(t.tap(program.root, "2 Sun").single())!!.value)
+        assertTrue("the keys went live with the answer: they wait from then", t.tap(program.root, "2 Sun").none { it.startsWith("run") })
+        t.clock += 0.8
+        assertEquals("a tap after the wait sends for the ask on screen only", """"id":"d2"""", Regex(""""id":"d\d"""").find(t.tap(program.root, "2 Sun").single { it.startsWith("run") })!!.value)
+    }
+
+    /**
+     * The review of c7785293 (measured): while a send waits for sg the keys are dim and a tap on one neither buzzes nor
+     * starts the wait again. A feed read can put the next ask on screen during the send; when the answer comes its keys
+     * go live, and the next tap of a burst aimed at the ask that left answered it. The keys wait 0.7 s from the answer.
+     */
+    @Test fun aBurstOfTapsDuringASendNeverAnswersTheAskThatIsThereWhenTheAnswerComes() {
+        val t = tile(feed(first, second))
+        assertEquals(1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
+        val mark = (t.let("sentMark") as Num).v.toInt()
+        t.clock = 2.0
+        t.set("f", feed(second))
+        for (at in listOf(2.2, 2.5, 2.8, 3.0)) {
+            t.clock = at
+            assertTrue("$at: a send is on its way", t.tap(program.root, "1 sg").none { it.startsWith("run") })
+        }
+        t.clock = 3.2
+        t.fire("reply", answer("""{"ok": true, "r": "sent"}""", n = mark))
+        t.clock = 3.3
+        val early = t.tap(program.root, "1 sg")
+        assertTrue("0.1 s after the answer: $early", early.none { it.startsWith("run") } && early.any { it.startsWith("haptic") })
+        t.clock = 3.6
+        assertTrue("the early tap started the wait again", t.tap(program.root, "1 sg").none { it.startsWith("run") })
+        t.clock = 4.4
+        assertTrue(t.tap(program.root, "1 sg").single { it.startsWith("run") }.contains(""""id":"d2""""))
+        // The same when the ask he answered was rewritten during the send and sg says "changed".
+        val u = tile(feed(first, second))
+        u.tap(program.root, "2 drop")
+        val mark2 = (u.let("sentMark") as Num).v.toInt()
+        u.clock = 2.0
+        u.set("f", feed(ask("d1", "Ship the ledger first, now with the audit?", "cccccccccccc", recommended = 2), second))
+        u.clock = 3.2
+        u.fire("reply", answer("""{"ok": false, "r": "changed"}""", n = mark2))
+        u.clock = 3.3
+        assertTrue("the new version is not answered by the tap that follows", u.tapAll(program.root).none { it.startsWith("run") })
+    }
+
+    @Test fun whenTheClockFreesTheKeysOfASendWithNoAnswerTheyWaitFromThen() {
+        val t = tile(feed(first))
+        t.set("busy", Str(keyFirst))
+        t.set("busyAt", Num(now))
+        t.clock = 50.0
+        t.fire("now", Num(tick1 + 120))
+        assertEquals("", t.text("busy"))
+        t.clock = 50.3
+        assertTrue("0.3 s after the keys came back", t.tap(program.root, "2 drop").none { it.startsWith("run") })
+        t.clock = 51.1
+        assertEquals(1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
+    }
+
+    /** Each change that moves the choices of the same ask starts the wait: the mark, the bring-back row, the reMarkable line. */
+    @Test fun aReadThatMovesTheChoicesOfTheSameAskStartsTheWait() {
+        fun waits(
+            name: String,
+            t: TileHost,
+            key: String,
+        ) {
+            t.clock = 20.3
+            assertTrue("$name: 0.3 s after", t.tap(program.root, key).none { it.startsWith("run") })
+            t.clock = 21.1
+            assertEquals("$name: after the wait", 1, t.tap(program.root, key).count { it.startsWith("run") })
+        }
+        // The reMarkable mark comes on the ask on screen: a row above its choices. The signature does not change.
+        val marked = tile(feed(first))
+        marked.clock = 20.0
+        marked.fire("f", feed(ask("d1", "Ship the ledger first?", "aaaaaaaaaaaa", recommended = 2, review = true)))
+        assertEquals(keyFirst, marked.text("pick"))
+        waits("the mark", marked, "2 drop")
+        // The last ignored ask leaves the feed: the bring-back row goes, and a card scrolled to its end moves down.
+        val row = deskTile(first, second)
+        row.tap(program.root, ignore)
+        row.clock = 20.0
+        row.fire("f", feed(second))
+        assertTrue("${row.lines(program.root)}", row.lines(program.root).none { it.startsWith("show") })
+        waits("the bring-back row", row, "1 sg")
+        // The reMarkable line under the card goes or comes: the card's room grows or shrinks.
+        val doc = """[{"src": "TMS", "doc": "Replay plan", "sent": null, "review": 0}]"""
+        val goes = tile(feed(first, remarkable = doc))
+        goes.clock = 20.0
+        goes.fire("f", feed(first))
+        waits("the reMarkable line goes", goes, "2 drop")
+        val comes = tile(feed(first))
+        comes.clock = 20.0
+        comes.fire("f", feed(first, remarkable = doc))
+        waits("the reMarkable line comes", comes, "2 drop")
     }
 
     @Test fun anAnswerOfAnOlderSendThatComesLateChangesNothing() {
@@ -1138,11 +1226,14 @@ class OrmusDecisionsTileTest {
                 for (k in row) assertTrue("width $width, scale $scale: $k meets ${hits.filter { it != k && it.meets(k) }}", hits.none { it != k && it.meets(k) })
                 assertTrue("width $width, scale $scale: $row", row.all { it.x1 - it.x0 >= 48 })
             }
-            // A marked ask's desk key reads "back to the top", the longest word of the row: whole at Saturn's font scale.
+        }
+        // A marked ask's desk key reads "back to the top", the longest word of the row: whole wherever it was whole with
+        // two keys in the row (not on a 360 dp phone at font scale 1.3, where it was cut before too).
+        for ((width, scale) in listOf(324 to 1.0, 376 to 1.0, 376 to 1.3)) {
             val marked = tile(feed(first, second), pick = keyFirst, width = width, kept = mapOf("desk" to Lst(listOf(Str(keyFirst)))))
-            val model = LayoutModel(marked, program, 1.0)
-            assertTrue("width $width", model.hits(width).any { it.label == top })
-            assertTrue("width $width: ${model.cuts}", model.cuts.isEmpty())
+            val model = LayoutModel(marked, program, scale)
+            assertTrue("width $width, scale $scale", model.hits(width).any { it.label == top })
+            assertTrue("width $width, scale $scale: ${model.cuts}", model.cuts.isEmpty())
         }
     }
 
@@ -1165,6 +1256,30 @@ class OrmusDecisionsTileTest {
         assertFalse("one ask is left: there is no next to go to", t.hasKey(program.root, "next"))
         t.clock = 5.3
         assertTrue("the ask that came waits", t.tap(program.root, "1 sg").none { it.startsWith("run") })
+    }
+
+    @Test fun ignoringAnAskShowsTheOneAfterItAsNextDoes() {
+        val t = tile(feed(first, second, third), pick = keySecond).also { it.clock = 5.0 }
+        t.tap(program.root, ignore)
+        assertEquals("the ask after the ignored one, not the first", "TMS|d3|cccccccccccc|0", t.text("pick"))
+        t.clock = 7.0
+        t.tap(program.root, ignore)
+        assertEquals("from the last, round to the first", keyFirst, t.text("pick"))
+    }
+
+    @Test fun aTakesSendKeyWaitsWhenTheBringBackRowAboveItLeaves() {
+        val t = deskTile(first, second)
+        t.tap(program.root, ignore)
+        speakTo(t, "ship it", stopAt = 9.0)
+        assertEquals(keySecond, t.text("voiceFor"))
+        t.clock = 20.0
+        t.tap(program.root, bringBack)
+        assertEquals(0, ignoredOf(t))
+        t.clock = 20.3
+        assertTrue("the speak row moved up: ${t.actions}", t.tap(program.root, "send").none { it.startsWith("run") })
+        assertEquals("the shown text stays", "ship it", t.text("spoken"))
+        t.clock = 20.8
+        assertEquals(1, t.tap(program.root, "send").count { it.startsWith("run") })
     }
 
     @Test fun anIgnoredAskStaysOffAcrossRestartsUntilItChanges() {
@@ -1311,7 +1426,19 @@ class OrmusDecisionsTileTest {
         assertEquals("the list holds the next three: $lines", listOf("Question 1", "Question 2", "Question 3"), lines.filter { it.startsWith("Question") }.distinct())
         t.clock = 7.0
         t.tap(program.root, desk)
-        assertTrue("${t.lines(program.root)}", "1 at your desk · 1 ignored" in t.lines(program.root) && "2 wait on you" in t.lines(program.root))
+        // The status has room for one count: the desk count there, the ignored count on the bring-back key.
+        assertTrue("${t.lines(program.root)}", "1 at your desk" in t.lines(program.root) && "show 1 ignored" in t.lines(program.root) && "2 wait on you" in t.lines(program.root))
+    }
+
+    /** The status beside the headline is no longer than it was, so the headline is whole (the review of c7785293 measured it cut). */
+    @Test fun withADeskMarkAndAnIgnoredAskTheHeadlineIsWhole() {
+        for ((width, scale) in listOf(324 to 1.0, 376 to 1.0, 376 to 1.3)) {
+            val t = tile(feed(first, second, third, ask("d4", "Fourth?", "eeeeeeeeeeee")), pick = "TMS|d3|cccccccccccc|0", width = width, kept = mapOf("desk" to Lst(listOf(Str(keyFirst))), "ignored" to Lst(listOf(Str(keySecond)))))
+            val model = LayoutModel(t, program, scale)
+            model.hits(width)
+            assertTrue("${t.lines(program.root)}", "2 wait on you" in t.lines(program.root) && "1 at your desk" in t.lines(program.root) && "show 1 ignored" in t.lines(program.root))
+            assertTrue("width $width, scale $scale: ${model.cuts}", model.cuts.isEmpty())
+        }
     }
 
     // The speak row (Ormus, 2026-11-30: "add another option for all cards where I can speak into it"): a key that starts

@@ -108,6 +108,15 @@ class OrmusDecisionsSourcesTest {
         assertTrue("${tile(main, third).lines(main.root)}", "3 unreadable" in tile(main, third).lines(main.root))
     }
 
+    @Test fun theDescriptionIsTrueOfBothTiles() {
+        // The copy holds the same description line (the four-line pin): it must not say of itself that the Omi cards are elsewhere.
+        for (name in listOf("32-decisions.owl", "33-decisions-omi.owl")) {
+            val meta = java.io.File(dir, name).readLines().single { it.trimStart().startsWith("meta {") }
+            assertFalse("$name: $meta", "are not here" in meta)
+            assertTrue("$name names the tile of the Omi cards", "33-decisions-omi.owl" in meta)
+        }
+    }
+
     @Test fun aFeedWithoutTheRowsOrWithOddOnesNeverHidesAnErrorOnTheDecisionsTile() {
         // An older feed has no rows: both tiles say the whole count, as the decisions tile always did.
         val old = feed(tms, omi1, errors = 4)
@@ -117,10 +126,18 @@ class OrmusDecisionsSourcesTest {
             val f = feed(tms, omi1, more = """, "source_errors": $odd""", errors = 4)
             assertTrue("$odd: ${tile(main, f).lines(main.root)}", "4 unreadable" in tile(main, f).lines(main.root))
         }
-        // Rows that are no rows count nothing and break nothing; a row with no source is not Omi's.
+        // The decisions tile says the feed's whole count less the rows of the sources that have a tile of their own, so a
+        // row that is no row, or rows that do not add up, never hide an error there (the review of c7785293 measured 0).
+        for (odd in listOf("[3]", "[\"TMS\"]", "[null]", "[]", "[{\"src\": \"TMS\"}]")) {
+            val f = feed(tms, omi1, more = """, "source_errors": $odd""", errors = 2)
+            assertTrue("$odd: ${tile(main, f).lines(main.root)}", "2 unreadable" in tile(main, f).lines(main.root))
+        }
         val rows = feed(tms, omi1, more = """, "source_errors": [null, 5, "x", {"src": "OMI"}, {"errors": 2}, {"src": "TMS", "errors": "many"}, {"src": "OMI", "errors": 1}]""", errors = 9)
-        assertTrue("${tile(omi, rows).lines(omi.root)}", "1 unreadable" in tile(omi, rows).lines(omi.root))
-        assertTrue("${tile(main, rows).lines(main.root)}", "2 unreadable" in tile(main, rows).lines(main.root) && "Ship the ledger first?" in tile(main, rows).lines(main.root))
+        assertTrue("its own row only: ${tile(omi, rows).lines(omi.root)}", "1 unreadable" in tile(omi, rows).lines(omi.root))
+        assertTrue("${tile(main, rows).lines(main.root)}", "8 unreadable" in tile(main, rows).lines(main.root) && "Ship the ledger first?" in tile(main, rows).lines(main.root))
+        // Rows of the other tile's sources that say more than the whole count give none, never a count below zero.
+        val over = feed(tms, omi1, more = """, "source_errors": [{"src": "OMI", "errors": 5}]""", errors = 2)
+        assertTrue("${tile(main, over).lines(main.root)}", tile(main, over).lines(main.root).none { "unreadable" in it })
     }
 
     @Test fun onlyTheDecisionsTilePostsSgsNotices() {

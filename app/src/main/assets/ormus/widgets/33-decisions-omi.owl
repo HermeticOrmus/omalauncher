@@ -4,7 +4,7 @@ widget "decisions-omi" {
   size: 6x3
   minSize: 4x3
 
-  meta { owl: 23; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, in the feed's order (the lowest rank first). A tall tile (480 dp) also lists the first three, a tap on one shows it, and says when the last digest went or that its upload failed. Each ask shows its choices as keys, the recommended one first and in gold; one tap on a choice sends it to sg's decide tool, which sends it to the orchestrator. A key does nothing for 0.7 s after another ask comes on screen or the tile comes into view, and a tap too soon starts that wait again and buzzes. The phone sends a choice's number, never text of its own; the one exception is words he speaks: a speak key at the bottom of an ask with a signature dictates with his own voice, shows the line sg will type, Answer to <id>: and the text, and only his tap on send, at least 0.7 s after the stop tap, after the text shows and after anything changes the card, sends it to the same tool, for that ask alone; a tap on cancel, or another ask on screen, drops it. An at-my-desk key beside next marks an ask he can only do at his computer: it goes after every other ask, its header says so, and the same key brings it back to the top; the mark stays on the phone, across restarts, until the ask changes or is gone, and nothing is sent. An ignore key beside it takes an ask off the tile without an answer: nothing is sent and no agent is told; it stays off, across restarts, until the ask changes or is gone, and a key under that row brings the ignored asks back. The Omi pendant's action cards are not here: they have this same tile for themselves (33-decisions-omi.owl), which shows that one source. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.2"; license: "MIT"; category: "productivity" }
+  meta { owl: 23; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, in the feed's order (the lowest rank first). A tall tile (480 dp) also lists the first three, a tap on one shows it, and says when the last digest went or that its upload failed. Each ask shows its choices as keys, the recommended one first and in gold; one tap on a choice sends it to sg's decide tool, which sends it to the orchestrator. A key does nothing for 0.7 s after another ask comes on screen or the tile comes into view, and a tap too soon starts that wait again and buzzes. The phone sends a choice's number, never text of its own; the one exception is words he speaks: a speak key at the bottom of an ask with a signature dictates with his own voice, shows the line sg will type, Answer to <id>: and the text, and only his tap on send, at least 0.7 s after the stop tap, after the text shows and after anything changes the card, sends it to the same tool, for that ask alone; a tap on cancel, or another ask on screen, drops it. An at-my-desk key beside next marks an ask he can only do at his computer: it goes after every other ask, its header says so, and the same key brings it back to the top; the mark stays on the phone, across restarts, until the ask changes or is gone, and nothing is sent. An ignore key beside it takes an ask off the tile without an answer: nothing is sent and no agent is told; it stays off, across restarts, until the ask changes or is gone, and a key under that row brings the ignored asks back. The Omi pendant's action cards have this same tile for themselves (33-decisions-omi.owl shows that one source), and the decisions tile (32-decisions.owl) leaves them out. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.2"; license: "MIT"; category: "productivity" }
 
   // sg's decisions feed (ormus-feeds): the open asks of each orchestrator and the documents on the reMarkable. It is
   // read-only; an answer goes through the decide tool below, which checks it all again.
@@ -149,6 +149,11 @@ widget "decisions-omi" {
     let late = sentMark > 0 && got != null && got.n != null && got.n != sentMark
     let r = !late && got != null && got.r != null && got.r.ok != null ? got.r : null
     if !late {
+      // The keys go live again here, on whatever ask is on screen now: while the send waited they were dim, and a tap
+      // on one neither buzzed nor started the wait. A feed read can have put the next ask there meanwhile, so they wait
+      // 0.7 s from now (the comms tile does the same; the review of c7785293 measured a tap 0.1 s after the answer
+      // sending for the next ask). The line the answer writes also moves the row of next under the choices.
+      cardAt = uptime
       let out = r == null ? "" : (r.r ?? "")
       saidFor = sentFor
       busy = ""
@@ -189,6 +194,8 @@ widget "decisions-omi" {
   // is not a tick, so only a multiple of 60 counts. 90 s is above ssh's own timeouts.
   on now {
     if busy != "" && now % 60 == 0 && now - busyAt >= 90 {
+      // The keys go live again: they wait from now, as after an answer.
+      cardAt = uptime
       if voiceFor != "" && spoken != "" {
         spokeAt = uptime
       }
@@ -235,10 +242,6 @@ widget "decisions-omi" {
   // An ask can be answered only with a signature of its own and at least one choice: the tool refuses a send without them.
   let sigOk = card != null && card.sig != null && card.sig != ""
   let cardKey = card == null ? "" : "${card.src}|${card.id}|${card.sig}|${card.recommended ?? 0}"
-  // What the choices' place depends on: the ask (its name holds the signature of its question and choices, and the
-  // recommendation, which orders the keys) and the reMarkable mark, a row above the choices that the signature leaves out.
-  // The waits read `uptime` in handlers only, never while drawing, and nothing reads `time`: no frame clock runs for a wait.
-  let shape = card == null ? "" : "${cardKey}|${card.review == true ? 1 : 0}"
   // The ask on screen is always one the feed lists: when the pick is empty or no longer listed (the first read, an
   // answered ask, a feed that dropped it), the first ask is put on screen, and its keys wait 0.7 s from then.
   // An ask whose sig changed is the same ask in a new version (same source and id): he stays on it, and the wait starts again.
@@ -255,12 +258,18 @@ widget "decisions-omi" {
   let down = f != null && !(f.ok && f.out != null)
   let fresh = now == null || now - busyAt < 120
   // The headline's right side, in order: the feed's trouble, then how the last answer went when its ask is not on screen.
+  // With desk marks and ignored asks it says the desk count alone: both counts cut the headline (the review of c7785293
+  // measured it), and the key "show N ignored" under the choices says the other.
   let away = said != "" && fresh && (card == null || saidFor != "${card.src}|${card.id}|${card.sig}|${card.recommended ?? 0}")
-  // What sg could not read of this tile's sources: their rows of `source_errors` (ormus-feeds, 2026-12-05). A feed
-  // without the rows gives its whole count.
-  let errs = data == null ? 0 : startsWith(toJson(data.source_errors), "[") ? sum(data.source_errors.filter(a => (only == "" ? (indexOf(apart, a.src) ?? -1) < 0 : a.src == only)), a => a.errors ?? 0) : (data.errors ?? 0)
+  // What sg could not read of this tile's sources, from the feed's rows by source (`source_errors`, ormus-feeds
+  // 2026-12-05). A tile of one source says its row. The decisions tile says the feed's whole count less the rows of
+  // the sources in `apart`, so a row that is no row, or rows that do not add up, never hide an error here (rows that say
+  // more than the whole count give a number below 1, which shows nothing). A feed without the rows gives its whole
+  // count on both.
+  let errRows = data != null && startsWith(toJson(data.source_errors), "[") ? data.source_errors : null
+  let errs = data == null ? 0 : errRows == null ? (data.errors ?? 0) : only == "" ? (data.errors ?? 0) - sum(errRows.filter(a => (indexOf(apart, a.src) ?? -1) >= 0), a => a.errors ?? 0) : sum(errRows.filter(a => a.src == only), a => a.errors ?? 0)
   let trouble = down || lag || errs > 0
-  let status = f == null ? "…" : down ? "sg doesn't answer" : lag ? "as of ${floor((now - data.generated) / 60)}m ago" : errs > 0 ? "${errs} unreadable" : away ? said : busy != "" ? "sending…" : atDesk > 0 && nIgnored > 0 ? "${atDesk} at your desk · ${nIgnored} ignored" : atDesk > 0 ? "${atDesk} at your desk" : nIgnored > 0 ? "${nIgnored} ignored" : ""
+  let status = f == null ? "…" : down ? "sg doesn't answer" : lag ? "as of ${floor((now - data.generated) / 60)}m ago" : errs > 0 ? "${errs} unreadable" : away ? said : busy != "" ? "sending…" : atDesk > 0 ? "${atDesk} at your desk" : nIgnored > 0 ? "${nIgnored} ignored" : ""
 
   let rms = data != null && startsWith(toJson(data.remarkable), "[") ? data.remarkable.filter(a => (only == "" ? (indexOf(apart, a.src) ?? -1) < 0 : a.src == only)) : []
   let rm = len(rms) > 0 ? rms[0] : null
@@ -269,6 +278,13 @@ widget "decisions-omi" {
   let rmCount = rm == null ? 0 : int(rm.review ?? 0) ?? 0
   let rmLine = rm == null ? "" : "On your reMarkable${rmDoc != "" ? ": ${rmDoc}" : ""}${rmCount > 0 ? " · ${rmCount} ${rmCount == 1 ? "needs" : "need"} a longer read" : ""}"
   let rmAgo = rm == null || rm.sent == null || now == null ? "" : "sent ${fmtAgo(rm.sent, now)} ago"
+  // What the choices' place depends on: the ask (its name holds the signature of its question and choices, and the
+  // recommendation, which orders the keys); the reMarkable mark, a row above the choices that the signature leaves
+  // out; and two rows that a feed read alone can take away or bring while the same ask stays, the bring-back row under
+  // the choices and the reMarkable line under the card. The card scrolls, and a card scrolled to its end moves down when
+  // its content gets shorter or its room taller (the review of c7785293; the comms tile's `rowShape` for the same).
+  // The waits read `uptime` in handlers only, never while drawing, and nothing reads `time`: no frame clock runs for a wait.
+  let shape = card == null ? "" : "${cardKey}|${card.review == true ? 1 : 0}|${nIgnored > 0 ? 1 : 0}|${rm != null ? 1 : 0}"
 
   // A tall tile has room for the list and the digest line above the card. Their boxes have fixed heights and all of them
   // are always there, also empty ones: the asks and the digests that come and go never move the keys under the thumb.
@@ -578,8 +594,9 @@ widget "decisions-omi" {
       // Next, the desk key and the ignore key side by side: a marked ask goes after every other one, and on a marked ask
       // the desk key takes the mark off; an ignored ask leaves the tile. None sends anything. The desk key and the ignore
       // key wait 0.7 s after another ask comes and after either was tapped, so the second tap of a double tap never
-      // marks or ignores the next ask too. The widths are 5, 11 and 7 parts: each word is whole on a 360 dp phone at font
-      // scale 1.3, but "back to the top", which is whole at font scale 1.0 (Saturn's); next stays wider than 48 dp.
+      // marks or ignores the next ask too. The widths are 5, 12 and 7 parts: every word is whole where it was with two keys
+      // in the row ("back to the top" is cut on a 360 dp phone at font scale 1.3, as it was), and next stays wider
+      // than 48 dp.
       Row {
         gap: 8
         if len(asks) > 1 {
@@ -605,7 +622,7 @@ widget "decisions-omi" {
         }
         Box {
           fill: width
-          weight: 11
+          weight: 12
           padding: [6, 8]
           opacity: busy != "" ? 0.45 : 1
           onTap: {
