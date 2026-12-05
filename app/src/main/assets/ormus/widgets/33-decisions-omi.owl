@@ -1,0 +1,738 @@
+widget "decisions-omi" {
+  page: 2
+  order: 0
+  size: 6x3
+  minSize: 4x3
+
+  meta { owl: 23; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, in the feed's order (the lowest rank first). A tall tile (480 dp) also lists the first three, a tap on one shows it, and says when the last digest went or that its upload failed. Each ask shows its choices as keys, the recommended one first and in gold; one tap on a choice sends it to sg's decide tool, which sends it to the orchestrator. A key does nothing for 0.7 s after another ask comes on screen or the tile comes into view, and a tap too soon starts that wait again and buzzes. The phone sends a choice's number, never text of its own; the one exception is words he speaks: a speak key at the bottom of an ask with a signature dictates with his own voice, shows the line sg will type, Answer to <id>: and the text, and only his tap on send, at least 0.7 s after the stop tap, after the text shows and after anything changes the card, sends it to the same tool, for that ask alone; a tap on cancel, or another ask on screen, drops it. An at-my-desk key beside next marks an ask he can only do at his computer: it goes after every other ask, its header says so, and the same key brings it back to the top; the mark stays on the phone, across restarts, until the ask changes or is gone, and nothing is sent. An ignore key beside it takes an ask off the tile without an answer: nothing is sent and no agent is told; it stays off, across restarts, until the ask changes or is gone, and a key under that row brings the ignored asks back. The Omi pendant's action cards are not here: they have this same tile for themselves (33-decisions-omi.owl), which shows that one source. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.2"; license: "MIT"; category: "productivity" }
+
+  // sg's decisions feed (ormus-feeds): the open asks of each orchestrator and the documents on the reMarkable. It is
+  // read-only; an answer goes through the decide tool below, which checks it all again.
+  source f = http("https://sg.tailb43a3a.ts.net/feeds/decisions.json") every 60s json timeout 20s status
+  source now = clock every 1m
+
+  // The one source this tile shows. With none, it shows every source but those in `apart`, which have a tile of their
+  // own (Ormus, 2026-12-05: "Omi actions should be in a separate widget to the main wait on you widget"): that tile,
+  // 33-decisions-omi.owl, is this file with four lines changed, its name, its page, its size and the line below
+  // (scripts/ormus-decisions-tiles.sh writes it). Both read the one feed, and each says only its own sources' asks,
+  // errors, digests and documents.
+  let only = "OMI"
+  let apart = ["OMI"]
+
+  // One answer at a time. An ask is named by `src|id|sig|recommended`: the sig changes when the orchestrator rewrites the question
+  // or its choices, and the recommendation is part of the name because it orders the keys, so a key drawn for the old
+  // text or order never sends under the new one, and a reply is read only for the
+  // ask it was sent for. `busy` is that name while a key is on its way, `busyN` the choice sent, `busyAt` when (clock
+  // seconds), `sentFor` the ask of the last send and `sentMark` the number its reply carries back.
+  // `pick` is the ask on screen. One tap on a choice answers it (Ormus, 2026-12-05: "the show buttn can be removed so i
+  // can just one tap directly on the option"). What keeps a tap meant for the ask that left, or for the empty screen, off
+  // the ask that arrives is the wait (`cardAt`, below): a key does nothing for 0.7 s after another ask comes on screen
+  // (next, a swipe, a row of the list, an answer, a feed read) or the tile comes back into view, and a tap too soon
+  // starts that wait again and buzzes.
+  state pick = ""
+  state dragX = 0
+  // The ask a drag began on: when the card changes in the middle of a drag, the keyed group drops the drag Box and neither
+  // its end nor its cancel ever runs, so the drag is cleared here instead.
+  state dragFor = ""
+  state busy = ""
+  state busyN = 0
+  state busyAt = 0
+  state sentFor = ""
+  state sentMark = 0
+  state reply = ""
+  // The line about the last send, and the ask it is about: the card shows it only for that ask.
+  state said = ""
+  state saidFor = ""
+  // Asks the decide tool took, or said are changed, gone or held: hidden at once and kept hidden, whatever the feed lists,
+  // until 40 newer ones push them out of this list or the launcher restarts. (The feed drops them itself on a later read.)
+  state closed = []
+  // At my desk (Ormus, 2026-11-30: "an option that allows me to mark it as a blockage I can only do at my computer so it
+  // doesnt keep coming back as the first option"): the asks he marked, by their full name, the signature included, so an
+  // ask an agent changes comes back to the top. Kept across restarts, on the phone only: no agent sees the mark.
+  state desk = [] persist
+  // Ignored (Ormus, 2026-12-05: "the wait on you widget needs a skip or ignore option"): the asks he took off the tile
+  // without an answer, by their full name, so an ask an agent changes comes back. Kept across restarts, on the phone
+  // only: nothing is sent and no agent sees it. They come back, all of them, with the key "show N ignored".
+  state ignored = [] persist
+  // When (`uptime`) the desk key or the ignore key was last tapped: both wait 0.7 s after it, so a double tap changes one
+  // mark once and the second tap of one never lands on the other's work.
+  state deskAt = -100
+
+  // Dictation (Ormus, 2026-11-30: "add another option for all cards where I can speak into it"). The launcher's own
+  // `speech(...)`: one tap starts, one tap stops, sg's voice answers once with the whole text. `voiceFor` is the ask the mic
+  // key started it on, `spoken` the text shown for it (lines joined with one space, trimmed), `spokeAt` when (`uptime`) the
+  // stop key was tapped or the text came: the send key and the mic key do nothing for 0.7 s after it, so a double tap on stop lands on
+  // neither. The words belong to that ask: any other ask on screen drops them and cancels the dictation, and a late final
+  // text for another ask is dropped. Nothing is sent by the dictation or a trigger: only the send key's tap. `sayText` is
+  // whether the line about the last send is about a text (it shows under the speak row, so no key moves when it comes).
+  source voice = android.speech
+  state voiceFor = ""
+  state spoken = ""
+  state spokeAt = -100
+  state sayText = false
+  // When (`uptime`, the phone's seconds: one base for the tile wherever it is drawn) another ask came on screen, the
+  // card's shape changed or the tile came back into view: the choices, the mic, the desk key and the ignore key do
+  // nothing for 0.7 s after it. `cardSeen` is the last `shape` the trigger below saw. The first ask the tile shows
+  // starts the wait as any other: it comes under a thumb as much.
+  state cardSeen = ""
+  state cardAt = -100
+  let heard = voice ?? {}
+  let listening = get(heard, "listening", false) == true
+  let micBusy = get(heard, "busy", false) == true
+  let micOff = get(heard, "available", true) == false
+  // Anything that can change the card while a take is shown (a feed read, a send's answer, a tick that frees a send)
+  // makes the take's
+  // send key wait 0.7 s from then, as after the text: the card can grow or shrink above the speak row under the same
+  // card, and the send key moves with it.
+  on f {
+    if voiceFor != "" && spoken != "" {
+      spokeAt = uptime
+    }
+    // A mark for an ask that is gone goes, on a good read only: no list is not an empty list. A source sg could not read
+    // this time (`unread`: its file mid-edit) sends no asks, which is no sign they are gone: its marks stay.
+    if listed {
+      let unread = startsWith(toJson(data.unread ?? []), "[") ? data.unread ?? [] : []
+      let names = data.asks.map(a => "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}")
+      desk = desk.filter(k => (indexOf(names, k) ?? -1) >= 0 || (indexOf(unread, split(k, "|")[0]) ?? -1) >= 0)
+      ignored = ignored.filter(k => (indexOf(names, k) ?? -1) >= 0 || (indexOf(unread, split(k, "|")[0]) ?? -1) >= 0)
+    }
+  }
+  on voice.final {
+    if value {
+      if voiceFor != "" && voiceFor == cardKey {
+        spoken = trim(join(lines(value).map(l => trim(l)), " "))
+        // The text moves what was under the speak key: the send key waits 0.7 s from now, however long sg took.
+        spokeAt = uptime
+      }
+    }
+  }
+  // The wait starts with each change of the card on screen. An `on`, not a `when shape != cardSeen`: a `when` fires only
+  // as its condition turns true, and one feed read can change the card twice; with its own write of `cardSeen` between,
+  // it would see the condition stay true and never fire again (the comms tile, the review of dbf7077e). An `on` runs for
+  // each value it sees; `first`, so the first value starts the wait too. A tap repairs what the trigger missed (Answer).
+  on shape first {
+    cardAt = uptime
+    if voiceFor != "" && spoken != "" {
+      spokeAt = uptime
+    }
+    cardSeen = value
+  }
+  // The tile comes back into view (its page, or home after the drawer or another widget's screen), or leaves it: a feed
+  // read may have put another ask here while nobody looked, and a tap now was aimed at what he saw before.
+  when tileShown == true {
+    cardAt = uptime
+    if voiceFor != "" && spoken != "" {
+      spokeAt = uptime
+    }
+  }
+  when tileShown == false {
+    cardAt = uptime
+    if voiceFor != "" && spoken != "" {
+      spokeAt = uptime
+    }
+  }
+  when voiceFor != "" && voiceFor != cardKey {
+    voiceFor = ""
+    spoken = ""
+    speech("cancel")
+  }
+
+  // The decide tool over SSH, as the comms tile's reply tool: the answer is JSON on stdin, so no shell on the way reads
+  // it as code. What comes back is read whole, then wrapped as {"n": a number of its own, "r": the tool's answer or
+  // null, "x": ssh's exit code}: two equal answers in a row still count as two, and a dropped ssh is still JSON.
+  on reply {
+    if voiceFor != "" && spoken != "" {
+      spokeAt = uptime
+    }
+    let got = parseJson(value ?? "")
+    // Another send's answer, late: the last send's own answer is still to come, so this one changes nothing.
+    let late = sentMark > 0 && got != null && got.n != null && got.n != sentMark
+    let r = !late && got != null && got.r != null && got.r.ok != null ? got.r : null
+    if !late {
+      let out = r == null ? "" : (r.r ?? "")
+      saidFor = sentFor
+      busy = ""
+      busyN = 0
+      dragX = 0
+      if out == "held" {
+        // sg kept the answer row but the send to the terminal gave no word in time. It is not sent and not retried from
+        // here: the ask is hidden (sg hides it too, and a second tap would only be told "gone"), and he answers it in the
+        // terminal.
+        said = "held: answer it in the terminal"
+        closed = take(flatten([[sentFor], closed]), 40)
+      } else if r != null && r.ok {
+        haptic()
+        said = "sent"
+        // The ask leaves with its speak key: a take still on for it ends here (a choice tapped while the mic was on). A
+        // late answer for another ask leaves a take on this one alone.
+        if voiceFor != "" && voiceFor == sentFor {
+          speech("cancel")
+          voiceFor = ""
+          spoken = ""
+        }
+        closed = take(flatten([[sentFor], closed]), 40)
+      } else {
+        // No answer (ssh dropped, or sg printed nothing) is never "nothing was sent": the choice may have gone. The ask
+        // stays and its keys stay live, so a second tap is a decision for him: if sg already has an answer for it, the tool
+        // says "gone" or "held" and the ask leaves; if it has none, the tool sends it.
+        said = r == null ? "no answer: sg may have it, look again" : out == "changed" ? "it changed: the new one is next" : out == "gone" ? "already answered or closed" : out == "refused" ? "refused: ${r.why ?? "sg said no"}" : "did not go through: ${r.why ?? "look again"}"
+        if out == "changed" || out == "gone" {
+          closed = take(flatten([[sentFor], closed]), 40)
+        }
+      }
+      refresh()
+    }
+  }
+  // A send whose answer never comes (the shell died, the run timed out without a word) would keep every key dead:
+  // the first minute-boundary tick 90 s or more after the tap frees them and says so. The clock ticks on minute boundaries,
+  // so a tick can come an instant after the tap; `now` is also re-read between ticks (refresh(), a haptic), and such a read
+  // is not a tick, so only a multiple of 60 counts. 90 s is above ssh's own timeouts.
+  on now {
+    if busy != "" && now % 60 == 0 && now - busyAt >= 90 {
+      if voiceFor != "" && spoken != "" {
+        spokeAt = uptime
+      }
+      saidFor = busy
+      busy = ""
+      busyN = 0
+      said = "no answer: sg may have it, look again"
+      // The notice counts its age from now, not from the tap: the headline shows it only while it is fresh.
+      busyAt = now
+    }
+  }
+
+  // sg's push-decisions sends each notice here once (owl-send sets `alert`), also while this page is not on screen, and the
+  // tile posts it as a notification: a new digest, a digest upload that failed, a decision that got rank 1. It holds the
+  // source's name, the decision's id and the count of open decisions, nothing else. The one Ormus widget that notifies
+  // (Ormus, 2026-11-30, "The launcher tile"; Mercurio keeps every other alert). It starts as a notice that is none; the
+  // same notice sent again is the same value, which runs nothing. A notice picks and answers nothing. A tile of one
+  // source (`only`) posts none: sg sends the notices to this tile by its file name, and a copy must never post them twice.
+  state alert = {n: 0}
+  on alert {
+    if only == "" && value != null && startsWith(toJson(value), "{") && startsWith(toJson(value.title), "\"") {
+      notify(value.title, startsWith(toJson(value.text), "\"") ? value.text : "")
+    }
+  }
+
+  let decideSsh = "ssh -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 sg projects/ormus-feeds/bin/decide -"
+
+  // `asks` must be a list: a map or a string is an unreadable feed, never "nothing waits on you".
+  let listed = f != null && f.ok && f.out != null && f.out.asks != null && startsWith(toJson(f.out.asks), "[")
+  let data = listed ? f.out : null
+  // The feed lists the open asks by rank, then those with none, oldest first; what was just answered or found gone is left out.
+  let listedOpen = listed ? data.asks.filter(a => (only == "" ? (indexOf(apart, a.src) ?? -1) < 0 : a.src == only) && (indexOf(closed, "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}") ?? -1) < 0) : []
+  // The asks he ignored are off the tile: not shown, not counted, not answered. Only their number is said.
+  let open = listedOpen.filter(a => (indexOf(ignored, "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}") ?? -1) < 0)
+  let nIgnored = len(listedOpen) - len(open)
+  // The asks at his desk come after all the others, in the feed's order.
+  let asks = flatten([open.filter(a => (indexOf(desk, "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}") ?? -1) < 0), open.filter(a => (indexOf(desk, "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}") ?? -1) >= 0)])
+  let atDesk = len(open.filter(a => (indexOf(desk, "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}") ?? -1) >= 0))
+  let waiting = len(asks) - atDesk
+  let keys = asks.map(a => "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}")
+  let found = indexOf(keys, pick)
+  let at = found != null && found >= 0 ? found : 0
+  let card = len(asks) > 0 ? asks[at] : null
+  // An ask can be answered only with a signature of its own and at least one choice: the tool refuses a send without them.
+  let sigOk = card != null && card.sig != null && card.sig != ""
+  let cardKey = card == null ? "" : "${card.src}|${card.id}|${card.sig}|${card.recommended ?? 0}"
+  // What the choices' place depends on: the ask (its name holds the signature of its question and choices, and the
+  // recommendation, which orders the keys) and the reMarkable mark, a row above the choices that the signature leaves out.
+  // The waits read `uptime` in handlers only, never while drawing, and nothing reads `time`: no frame clock runs for a wait.
+  let shape = card == null ? "" : "${cardKey}|${card.review == true ? 1 : 0}"
+  // The ask on screen is always one the feed lists: when the pick is empty or no longer listed (the first read, an
+  // answered ask, a feed that dropped it), the first ask is put on screen, and its keys wait 0.7 s from then.
+  // An ask whose sig changed is the same ask in a new version (same source and id): he stays on it, and the wait starts again.
+  let pickAsk = pick == "" ? "|" : "${join(take(split(pick, "|"), 2), "|")}|"
+  when len(keys) > 0 && (indexOf(keys, pick) ?? -1) < 0 {
+    pick = find(keys, k => startsWith(k, pickAsk)) ?? keys[0]
+  }
+  when dragX != 0 && dragFor != cardKey {
+    dragX = 0
+  }
+  let nextAt = at + 1 < len(keys) ? at + 1 : 0
+
+  let lag = data != null && now != null && data.generated != null && now - data.generated > 180
+  let down = f != null && !(f.ok && f.out != null)
+  let fresh = now == null || now - busyAt < 120
+  // The headline's right side, in order: the feed's trouble, then how the last answer went when its ask is not on screen.
+  let away = said != "" && fresh && (card == null || saidFor != "${card.src}|${card.id}|${card.sig}|${card.recommended ?? 0}")
+  // What sg could not read of this tile's sources: their rows of `source_errors` (ormus-feeds, 2026-12-05). A feed
+  // without the rows gives its whole count.
+  let errs = data == null ? 0 : startsWith(toJson(data.source_errors), "[") ? sum(data.source_errors.filter(a => (only == "" ? (indexOf(apart, a.src) ?? -1) < 0 : a.src == only)), a => a.errors ?? 0) : (data.errors ?? 0)
+  let trouble = down || lag || errs > 0
+  let status = f == null ? "…" : down ? "sg doesn't answer" : lag ? "as of ${floor((now - data.generated) / 60)}m ago" : errs > 0 ? "${errs} unreadable" : away ? said : busy != "" ? "sending…" : atDesk > 0 && nIgnored > 0 ? "${atDesk} at your desk · ${nIgnored} ignored" : atDesk > 0 ? "${atDesk} at your desk" : nIgnored > 0 ? "${nIgnored} ignored" : ""
+
+  let rms = data != null && startsWith(toJson(data.remarkable), "[") ? data.remarkable.filter(a => (only == "" ? (indexOf(apart, a.src) ?? -1) < 0 : a.src == only)) : []
+  let rm = len(rms) > 0 ? rms[0] : null
+  // The line leaves out what the row lacks: no empty name, no count of nothing, "1 needs" but "2 need".
+  let rmDoc = rm == null ? "" : rm.doc ?? ""
+  let rmCount = rm == null ? 0 : int(rm.review ?? 0) ?? 0
+  let rmLine = rm == null ? "" : "On your reMarkable${rmDoc != "" ? ": ${rmDoc}" : ""}${rmCount > 0 ? " · ${rmCount} ${rmCount == 1 ? "needs" : "need"} a longer read" : ""}"
+  let rmAgo = rm == null || rm.sent == null || now == null ? "" : "sent ${fmtAgo(rm.sent, now)} ago"
+
+  // A tall tile has room for the list and the digest line above the card. Their boxes have fixed heights and all of them
+  // are always there, also empty ones: the asks and the digests that come and go never move the keys under the thumb.
+  // 700 dp: a 5x9 tile on Saturn (a whole page). A smaller tile keeps the small layout, where the card has all the room:
+  // with the list above it in a 5x8, the last choice of a typical ask (two lines, three choices) would be below the card's view.
+  let tall = (tileHeight ?? 0) >= 700
+  let top = tall ? take(asks, 3) : []
+  let logs = data != null && startsWith(toJson(data.digests), "[") ? data.digests.filter(a => (only == "" ? (indexOf(apart, a.src) ?? -1) < 0 : a.src == only) && startsWith(toJson(a.events), "[") && len(a.events) > 0) : []
+  let log = len(logs) > 0 ? logs[0].events : []
+  let lastEvent = len(log) > 0 ? last(log) : null
+  let sentEvent = last(log.filter(e => e.ok))
+  let digestBad = lastEvent != null && !lastEvent.ok
+  // "5m ago", or "just now" for the last minute (fmtAgo says "now") and up to 5 minutes ahead of the phone's clock; a time
+  // further ahead is a clock fault on one side, and says so. The time of day, with the day when it is not of the last 20
+  // hours, in the phone's time zone.
+  let lastAgo = lastEvent == null || now == null ? "" : fmtAgo(lastEvent.at, now)
+  let lastAgoText = lastEvent != null && now != null && lastEvent.at - now > 300 ? "ahead of this phone's clock" : lastAgo == "now" || startsWith(lastAgo, "in ") ? "just now" : "${lastAgo} ago"
+  let lastAt = lastEvent == null || now == null ? "" : now - lastEvent.at > 72000 ? fmtTime(lastEvent.at, "EEE HH:mm") : fmtTime(lastEvent.at, "HH:mm")
+  let sentAt = sentEvent == null || now == null ? "" : now - sentEvent.at > 72000 ? fmtTime(sentEvent.at, "EEE HH:mm") : fmtTime(sentEvent.at, "HH:mm")
+  let digestLine = data == null || now == null ? "" : lastEvent == null ? "no digest yet" : digestBad ? "digest upload failed ${lastAgoText}${sentEvent == null ? "" : " · last sent ${sentAt}"}" : "last digest ${lastAt} · ${lastAgoText}"
+
+  // The choices as they are drawn: the recommended one first.
+  // Choices must be a list; two with the same number draw one key (the first), so no two keys send the same number.
+  let given = card == null || card.choices == null || !startsWith(toJson(card.choices), "[") ? [] : card.choices.filter(o => o.n != null)
+  let choices = unique(given.map(o => o.n)).map(n => find(given, o => o.n == n))
+  // Each choice must carry the text sg will type for it (`reply`, one line of 1 to 500 characters): he reads it before he taps,
+  // and the phone does not send for a choice whose reply it cannot show.
+  // A second net beneath sg's own rule (ormus-feeds feeds/decisions.py `readable` and `sendable`), which is an allow-list: NFC;
+  // each character's bidi class one of L, EN, ES, ET, CS, ON, WS; a letter Latin by name (the ordinals and the micro sign
+  // are allowed by name); a decimal digit ASCII; no mark; none of U+2800 U+A8FA U+FFFC; every character printable (so no
+  // space but U+0020). The tile mirrors it as far as a regex goes and the test OrmusDecisionsTileTest runs this pattern
+  // over every code point against sg's list (sg-readable.txt), so it lets nothing through that sg refuses. It refuses:
+  // any character whose script is neither Latin nor Common (every other script, with the right-to-left letters, the blank
+  // fillers and the combining marks), controls, format, private-use and unassigned characters, line and paragraph
+  // separators, marks, every space but U+0020, a space at either end, non-ASCII decimal digits, letters that are not named
+  // LATIN (modifier letters, fullwidth and mathematical letters), and a list of characters the script test lets through
+  // that sg refuses: Common-script right-to-left characters, the ones NFC rewrites, letters not named LATIN in Latin
+  // script, U+FFFC, and the null notehead U+1D159 (drawn as nothing; sg refuses it since d017065). A regex cannot ask for NFC or a
+  // bidi class, so these are listed from sg's own scan. A character that sg's Python knows and the phone's Unicode data does
+  // not is unassigned there and refused; a phone with newer data than sg's would assign characters sg has not seen, and
+  // only the list made again shows them. On the Android 15 emulator's engine the scan over every code point accepted 8051
+  // characters, all within sg's list (measured by the reviewer, 2026-11-29). `len` counts UTF-16 units, so 260 emoji are refused
+  // here and allowed on sg: that fails safe. Left-to-right direction is not set on the texts (OWL has no such property):
+  // a phone in a right-to-left locale could reorder digits and punctuation in a reply that has no letter.
+  let badChars = "[^\\p{IsLatin}\\p{IsCommon}]|[\\p{C}\\p{M}\\p{Zl}\\p{Zp}]|[\\p{Zs}&&[^ ]]|[\\p{Nd}&&[^0-9]]|[\\p{Lm}\\uFF21-\\uFF3A\\uFF41-\\uFF5A]|[[\\p{L}&&\\p{IsCommon}]&&[^\\u00B5]]|[\\u037E\\u0387\\u061B\\u061F\\u212A\\u212B\\u2132\\u214E\\u2183\\u2329\\u232A\\u2ADC\\uFFFC\\x{1D159}\\x{1D15E}-\\x{1D164}\\x{1D1BB}-\\x{1D1C0}\\x{1EC71}-\\x{1ECB4}\\x{1ED01}-\\x{1ED3D}]|\\A | \\z"
+  // A reply also never starts with a command character of the terminal or ends with a backslash (sg's `sendable`); a label
+  // has no double space.
+  let replyBad = "${badChars}|\\A[-/!#@?]|\\\\\\z"
+  let labelBad = "${badChars}|  "
+  let repliesOk = all(choices, o => startsWith(toJson(o.reply), "\"") && len(o.reply) >= 1 && len(o.reply) <= 500 && match(o.reply, replyBad) == null)
+  // Labels get the same check: a look-alike label would put different words on the key than the ones he reads.
+  let labelsOk = all(choices, o => startsWith(toJson(o.label), "\"") && len(o.label) >= 1 && match(o.label, labelBad) == null)
+  let usable = sigOk && len(choices) > 0 && repliesOk && labelsOk
+  let why = !sigOk ? "no signature: answer it in the terminal" : len(choices) == 0 ? "no choices: answer it in the terminal" : !labelsOk ? "label not shown: answer it in the terminal" : "reply not shown: answer it in the terminal"
+  let ordered = card == null ? [] : flatten([choices.filter(o => o.n == card.recommended), choices.filter(o => o.n != card.recommended)])
+
+  // A quiet key is the same box as a live one, dimmed: the choices take exactly the same room while a send is on its
+  // way, so nothing moves under the thumb.
+  component Key(word, strong = false, quiet = false, sent = false) {
+    Box {
+      fill: width
+      padding: [14, 12]
+      radius: 8 * corners
+      background: strong ? accent : alpha(foreground, 0.09)
+      opacity: quiet ? (sent ? 0.7 : 0.45) : 1
+      Text { text: word; fontSize: 15; bold: true; align: center; color: strong ? background : foreground }
+    }
+  }
+
+  // One choice, numbered as the feed numbers it. It sends the ask's src, id and sig and that number: the label is for
+  // reading, the text of the answer is sg's.
+  // One choice: its key and, under it, the text sg will type for it. The reply is drawn whole, never cut and with no
+  // line limit: he reads exactly what is sent in his name, and a cut would hide the tail of it. One tap answers: the key
+  // does nothing for 0.7 s after another ask came on screen or the tile came into view, so a tap meant for the ask he
+  // read never lands on the one that took its place.
+  component Answer(c, o, strong) {
+    Column {
+      gap: 4
+      Box {
+        fill: width
+        onTap: {
+          // Only the ask on screen, by its name now: a feed read can put another one here before the next draw.
+          let k = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
+          let mayAnswer = busy == "" && k == pick && k == cardKey && c.sig != null && c.sig != ""
+          if k == cardKey && (k != pick || shape != cardSeen) {
+            // The ask on screen is not the one the triggers saw (a flow missed a change): this tap is the change. It
+            // picks the ask, starts the wait and buzzes, and sends nothing, so the keys are never dead and never early.
+            pick = k
+            cardSeen = shape
+            cardAt = uptime
+            haptic()
+          } else if mayAnswer && uptime - cardAt < 0.7 {
+            // Too soon after the ask came: the tap was likely meant for the ask that left. The wait starts again and
+            // the phone buzzes, so he looks before a second tap, and a burst of taps never gets through.
+            cardAt = uptime
+            haptic()
+          } else if mayAnswer {
+            busy = k
+            busyN = o.n
+            sentFor = k
+            sentMark = 1 + int(random(1000000000))
+            busyAt = now ?? 0
+            said = ""
+            sayText = false
+            reply = run("r=$(printf %s ${sh(toJson({src: c.src, id: c.id, n: o.n, sig: c.sig}))} | ${decideSsh}); x=$?; [ -n \"$r\" ] || r=null; printf '{\"n\":%s,\"r\":%s,\"x\":%s}' ${sentMark} \"$r\" $x")
+          }
+        }
+        Key { word: "${o.n} ${o.label}"; strong: strong; quiet: busy != ""; sent: busy == "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}" && busyN == o.n }
+      }
+      Text { text: o.reply; fontSize: 12; color: muted }
+    }
+  }
+
+  // One row of the list: a tap puts that ask on the card, and its keys wait 0.7 s. The question is cut to one line here; the card
+  // shows it whole. A null ask is an empty row of the same height.
+  component TopRow(a) {
+    Box {
+      fill: width
+      height: 48
+      if a != null {
+        let k = "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}"
+        Box {
+          fill: width
+          height: 48
+          padding: [10, 2]
+          align: start
+          radius: 8 * corners
+          background: alpha(foreground, k == cardKey ? 0.14 : 0.04)
+          onTap: {
+            if k != pick {
+              pick = k
+              cardAt = uptime
+            }
+          }
+          Row {
+            gap: 8
+            align: center
+            if a.rank != null {
+              Text { text: "rank ${a.rank}"; fontSize: 12; color: accent; maxLines: 1 }
+            }
+            Text { text: a.question; fontSize: 13; color: k == cardKey ? foreground : muted; weight: 1; maxLines: 1 }
+          }
+        }
+      }
+    }
+  }
+
+  // The speak row, last on the card, so nothing above it moves in any of its states. The mic key stays in its place
+  // whatever it reads (speak, stop, dots while sg works, no mic); the words come under it, and the send key under the
+  // words, so a double tap on stop never lands on send. The text is drawn whole, no line limit: he reads what is sent.
+  component Speak(c) {
+    Column {
+      gap: 6
+      let k = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
+      let mine = voiceFor == k
+      let shown = mine && spoken != ""
+      // sg's decide tool types "Answer to <id>: <text>" and checks that whole line with its sendable rule (at most 500
+      // characters in all, replyBad), and the bare text too (bin/decide:121): the card shows exactly that line, and the
+      // JSON carries the bare text, to which decide adds the prefix. `spoken` is trimmed, as the voice service can start
+      // a text with a space.
+      let line = "Answer to ${c.id}: ${spoken}"
+      let bad = shown && (len(line) > 500 || match(line, replyBad) != null || match(spoken, replyBad) != null)
+      VoiceKey {
+        opacity: busy != "" || micBusy || micOff ? 0.45 : 1
+        onTap: {
+          let mic1 = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
+          if listening {
+            spokeAt = uptime
+            speech("stop")
+          } else if busy == "" && !micBusy && !micOff && mic1 == pick && mic1 == cardKey && c.sig != null && c.sig != "" && uptime - spokeAt >= 0.7 && uptime - cardAt >= 0.7 {
+            voiceFor = mic1
+            spoken = ""
+            speech("start")
+          }
+        }
+      }
+      if listening {
+        Text { text: get(heard, "text", ""); fontSize: 13; color: muted }
+      } else if get(heard, "error", null) != null && mine {
+        // One line about a failed take, in red, with dismiss (Mercurio's note line; the launcher keeps no take to retry).
+        Row {
+          gap: 8
+          align: center
+          Text { text: get(heard, "error", ""); fontSize: 13; color: red; maxLines: 2; weight: 1 }
+          Text {
+            text: "dismiss"
+            fontSize: 13
+            color: muted
+            padding: [8, 6]
+            onTap: {
+              voiceFor = ""
+              spoken = ""
+              speech("cancel")
+            }
+          }
+        }
+      }
+      if shown && !listening {
+        Text { text: line; fontSize: 15 }
+        if bad {
+          Text { text: "this text cannot be sent: say it again, or answer in the terminal"; fontSize: 13; color: red; maxLines: 3 }
+        }
+        Row {
+          gap: 8
+          if !bad {
+            Box {
+              fill: width
+              weight: 2
+              onTap: {
+                let k2 = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
+                if busy == "" && !listening && !micBusy && voiceFor == k2 && k2 == pick && k2 == cardKey && c.sig != null && c.sig != "" && spoken != "" && len("Answer to ${c.id}: ${spoken}") <= 500 && match("Answer to ${c.id}: ${spoken}", replyBad) == null && match(spoken, replyBad) == null && uptime - spokeAt >= 0.7 {
+                  busy = k2
+                  busyN = 0
+                  sentFor = k2
+                  sentMark = 1 + int(random(1000000000))
+                  busyAt = now ?? 0
+                  said = ""
+                  sayText = true
+                  reply = run("r=$(printf %s ${sh(toJson({src: c.src, id: c.id, sig: c.sig, text: spoken}))} | ${decideSsh}); x=$?; [ -n \"$r\" ] || r=null; printf '{\"n\":%s,\"r\":%s,\"x\":%s}' ${sentMark} \"$r\" $x")
+                }
+              }
+              Key { word: busy == k && busyN == 0 ? "…" : "send"; strong: true; quiet: busy != "" }
+            }
+          }
+          Box {
+            fill: width
+            weight: 1
+            onTap: {
+              voiceFor = ""
+              spoken = ""
+              speech("cancel")
+            }
+            Key { word: "cancel" }
+          }
+        }
+      }
+      if said != "" && sayText && saidFor == k {
+        Text { text: said; fontSize: 13; color: said == "sent" ? foreground : red; maxLines: 2 }
+      }
+    }
+  }
+
+  // The ignored asks come back with this key, all of them, each at its place in the feed's order: an ask ignored by a
+  // slip is never lost while others wait. Nothing is sent. It waits as the desk key does, and the choices, the mic and
+  // the keys beside it wait 0.7 s after it: the row leaves with the tap and what was under it moves up.
+  component Ignored(n) {
+    Box {
+      fill: width
+      padding: [6, 8]
+      opacity: busy != "" ? 0.45 : 1
+      onTap: {
+        if busy == "" && uptime - cardAt >= 0.7 && uptime - deskAt >= 0.7 {
+          deskAt = uptime
+          ignored = []
+          cardAt = uptime
+          haptic()
+        }
+      }
+      Text { text: "show ${n} ignored"; fontSize: 13; color: muted; align: center; maxLines: 1 }
+    }
+  }
+
+  component Card(c) {
+    Column {
+      gap: 6
+      padding: [12, 10]
+      radius: 14 * corners
+      background: alpha(foreground, 0.07)
+      Row {
+        gap: 8
+        align: center
+        Text { text: c.src; fontSize: 12; color: muted; weight: 1; maxLines: 1 }
+        // A marked ask says so in the header, which keeps its height: nothing below it moves as the mark comes off.
+        Text { text: (indexOf(desk, "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}") ?? -1) >= 0 ? "at your desk" : ""; fontSize: 12; color: accent; maxLines: 1 }
+        Text { text: len(asks) > 1 ? "${at + 1} of ${len(asks)}" : ""; fontSize: 12; color: muted; maxLines: 1 }
+      }
+      Text { text: c.question; fontSize: 16; bold: true }
+      if c.review {
+        // A thin mark: this one is better read on the reMarkable.
+        Row {
+          gap: 6
+          align: center
+          Box { width: 2; height: 12; background: muted }
+          Text { text: "read on reMarkable"; fontSize: 12; color: muted; maxLines: 1 }
+        }
+      }
+      if !usable {
+        // The labels are still read, as text, with the reason there are no keys.
+        Column {
+          gap: 4
+          for o, i in ordered key "${o.n}" {
+            Text { text: "${o.n} ${o.label}"; fontSize: 15; color: muted }
+          }
+          Text { text: why; fontSize: 13; color: red; maxLines: 2 }
+        }
+      } else {
+        Column {
+          gap: 8
+          for o, i in ordered key "${o.n}" {
+            Answer { c: c; o: o; strong: c.recommended != null && o.n == c.recommended }
+          }
+        }
+      }
+      if said != "" && !sayText && saidFor == "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}" {
+        Text { text: said; fontSize: 13; color: said == "sent" ? foreground : red; maxLines: 2 }
+      }
+      // Next, the desk key and the ignore key side by side: a marked ask goes after every other one, and on a marked ask
+      // the desk key takes the mark off; an ignored ask leaves the tile. None sends anything. The desk key and the ignore
+      // key wait 0.7 s after another ask comes and after either was tapped, so the second tap of a double tap never
+      // marks or ignores the next ask too. The widths are 5, 11 and 7 parts: each word is whole on a 360 dp phone at font
+      // scale 1.3, but "back to the top", which is whole at font scale 1.0 (Saturn's); next stays wider than 48 dp.
+      Row {
+        gap: 8
+        if len(asks) > 1 {
+          Box {
+            fill: width
+            weight: 5
+            padding: [6, 8]
+            onTap: {
+              pick = keys[nextAt]
+              cardAt = uptime
+            }
+            Text { text: "next"; fontSize: 13; color: muted; align: center; maxLines: 1 }
+          }
+        } else {
+          // With one ask, next's place stays, empty and with no tap: the desk key never grows over where next was.
+          Box {
+            fill: width
+            weight: 5
+            padding: [6, 8]
+            opacity: 0
+            Text { text: "next"; fontSize: 13; color: muted; align: center; maxLines: 1 }
+          }
+        }
+        Box {
+          fill: width
+          weight: 11
+          padding: [6, 8]
+          opacity: busy != "" ? 0.45 : 1
+          onTap: {
+            let k = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
+            if busy == "" && k == pick && k == cardKey && uptime - cardAt >= 0.7 && uptime - deskAt >= 0.7 {
+              deskAt = uptime
+              if (indexOf(desk, k) ?? -1) >= 0 {
+                desk = desk.filter(x => x != k)
+              } else {
+                // The ask after this one that still waits, round to the first, as next goes: one he skipped stays skipped.
+                let after = flatten([drop(keys, at + 1), take(keys, at)])
+                let others = after.filter(x => (indexOf(desk, x) ?? -1) < 0)
+                desk = take(flatten([[k], desk.filter(x => x != k)]), 40)
+                pick = len(others) > 0 ? others[0] : k
+                cardAt = uptime
+              }
+            }
+          }
+          Text { text: (indexOf(desk, "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}") ?? -1) >= 0 ? "back to the top" : "at my desk"; fontSize: 13; color: muted; align: center; maxLines: 1 }
+        }
+        Box {
+          fill: width
+          weight: 7
+          padding: [6, 8]
+          opacity: busy != "" ? 0.45 : 1
+          onTap: {
+            let k = "${c.src}|${c.id}|${c.sig}|${c.recommended ?? 0}"
+            if busy == "" && k == pick && k == cardKey && uptime - cardAt >= 0.7 && uptime - deskAt >= 0.7 {
+              deskAt = uptime
+              // The ask after this one, round to the first, as next goes. Its keys wait 0.7 s from now.
+              let after = flatten([drop(keys, at + 1), take(keys, at)])
+              ignored = take(flatten([[k], ignored.filter(x => x != k)]), 100)
+              pick = len(after) > 0 ? after[0] : ""
+              cardAt = uptime
+              haptic()
+            }
+          }
+          Text { text: "ignore"; fontSize: 13; color: muted; align: center; maxLines: 1 }
+        }
+      }
+      if nIgnored > 0 {
+        Ignored { n: nIgnored }
+      }
+      if sigOk {
+        Speak { c: c }
+      }
+    }
+  }
+
+  Column {
+    gap: 8
+    Row {
+      align: center
+      // The Omi tile's cards are proposals, not questions that block an agent: its headline names them and is never red.
+      Text { text: only == "" ? (waiting == 0 ? "decisions" : waiting == 1 ? "1 waits on you" : "${waiting} wait on you") : (waiting == 0 ? "Omi actions" : waiting == 1 ? "1 Omi action" : "${waiting} Omi actions"); font: serif; fontSize: 20; bold: false; color: waiting > 0 && only == "" ? red : foreground; weight: 1; maxLines: 1 }
+      Text { text: status; fontSize: 12; color: trouble || (away && said != "sent") ? red : muted; maxLines: 1 }
+    }
+    if tall {
+      Box {
+        fill: width
+        height: 46
+        Text { text: digestLine; fontSize: 13; color: digestBad ? red : muted; maxLines: 2 }
+      }
+      if card != null {
+        Column {
+          gap: 4
+          for i in range(3) key "${i}" {
+            TopRow { a: i < len(top) ? top[i] : null }
+          }
+        }
+      }
+    }
+    if card == null {
+      Text { text: listed ? (only == "" ? "nothing waits on you" : "no action to look at") : f == null ? "" : "no list to answer from"; fontSize: 15; color: listed ? accent : red; maxLines: 1 }
+      if nIgnored > 0 {
+        Ignored { n: nIgnored }
+      }
+    } else {
+      // The card scrolls inside the room under the headline: a tile is a fixed size that clips, and a card with replies is
+      // often taller than the room. A scrolling column lets its children be as tall as they are, so no text is cut and no
+      // key is squeezed; it takes a vertical drag only while its content overflows, and then it competes with home's
+      // vertical gestures (the card's own swipe is horizontal), so a card that fits lets everything through. The weight leaves
+      // the reMarkable line its room below. The scroll position lives in the slot of this Column, so the `for` below, keyed by
+      // the ask's full name, gives each ask its own slot: a new ask opens at its question, never where the last was scrolled.
+      for k in [cardKey] key k {
+        Column {
+          weight: 1
+          scroll: true
+          gap: 0
+          // Swipe sideways for the next ask or the one before. The card follows the finger a little and springs back;
+          // a pull past 70 dp, or a flick, turns it. Nothing is sent by a swipe.
+          Box {
+            drag: horizontal
+            onDrag: {
+              // The ask first: the `when` that clears a stray drag runs on each write.
+              dragFor = cardKey
+              dragX = dragX + dx
+            }
+            onDragEnd: {
+              let n = len(keys)
+              if n > 1 && (dragX < -70 || vx < -600) && at < n - 1 {
+                pick = keys[at + 1]
+                cardAt = uptime
+                haptic()
+              } else if n > 1 && (dragX > 70 || vx > 600) && at > 0 {
+                pick = keys[at - 1]
+                cardAt = uptime
+                haptic()
+              }
+              dragX = 0
+            }
+            offset: [dragX * 0.6, 0]
+            opacity: 1 - min(0.5, abs(dragX) / 400)
+            animate offset: spring()
+            animate opacity: tween(150ms, "out")
+            Card { c: card }
+          }
+        }
+      }
+    }
+    if rm != null {
+      Row {
+        gap: 8
+        align: center
+        Text { text: rmLine; fontSize: 12; color: muted; weight: 1; maxLines: 2 }
+        Text { text: rmAgo; fontSize: 12; color: muted; maxLines: 1 }
+      }
+    }
+  }
+}

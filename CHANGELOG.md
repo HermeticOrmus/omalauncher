@@ -21,6 +21,14 @@ What this fork adds to the release below it; none of it is in the Play build.
   told: the ask stays open in its orchestrator's queue. A "show N ignored" key under that row (and in the empty tile)
   brings them all back, each at its place in the feed's order, so an ask ignored by a slip is never lost. Next, the
   desk key and the ignore key share the row in 5, 11 and 7 parts.
+- The Omi pendant's action cards have a tile of their own (Ormus, 2026-12-05: "Omi actions should be in a separate
+  widget to the main wait on you widget"; "under the today widget there is space"): `33-decisions-omi.owl`, the
+  decisions tile with four lines changed (its name, its page, its size and `only`, the one source it shows;
+  `scripts/ormus-decisions-tiles.sh` writes it and a test pins it). The decisions tile leaves that source out. Both
+  read sg's one decisions feed and each says only its own sources' asks, errors (the feed's new `source_errors` rows; a
+  feed without them gives the whole count), digests and reMarkable documents. The Omi tile's headline reads "N Omi
+  actions" and is never red, and only the decisions tile posts sg's notices. A new widget file goes by its own `page:`
+  and `size:`: page 2 of now (the chats and Today on Saturn), 6x3.
 - One tap answers a Needs you card (Ormus, 2026-12-01: "one click multiple choice for needs you cards"). The card the
   list puts in the place of one that left (answered, or withdrawn by its session) shows its keys at once, with no
   "show 1 · 2" key first; every key waits 0.7 s after another card comes on screen (a swipe, or a card that left), and a

@@ -217,8 +217,16 @@ class OrmusHerdrCoreTest {
         val owls = dir.listFiles()!!.filter { it.extension == "owl" }
         assertTrue("widgets found", owls.size > 5)
         assertEquals("widgets with `hc attach` in their code", emptyList<String>(), owls.filter { code(it).contains("hc attach") }.map { it.name })
-        // The one exception (Ormus, 2026-11-30, "The launcher tile"): the decisions tile posts sg's decision notices.
-        assertEquals("widgets that call notify(", listOf("32-decisions.owl"), owls.filter { Regex("""\bnotify\(""").containsMatchIn(code(it)) }.map { it.name })
+        // The one exception (Ormus, 2026-11-30, "The launcher tile"): the decisions tile posts sg's decision notices. Its
+        // copy for one source holds the same line and never runs it: the call is behind `only == ""`, and
+        // OrmusDecisionsSourcesTest fires a notice at the copy and finds none posted.
+        val notifies = owls.filter { Regex("""\bnotify\(""").containsMatchIn(code(it)) }
+        assertEquals("widgets that call notify(", listOf("32-decisions.owl", "33-decisions-omi.owl"), notifies.map { it.name }.sorted())
+        for (file in notifies) {
+            val call = code(file).lines().indexOfFirst { Regex("""\bnotify\(""").containsMatchIn(it) }
+            assertTrue("${file.name}: notify( is behind `only == \"\"`", code(file).lines()[call - 1].trimStart().startsWith("if only == \"\" && "))
+        }
+        assertTrue("the copy shows one source", code(java.io.File(dir, "33-decisions-omi.owl")).lines().any { it == "  let only = \"OMI\"" })
     }
 
     // Do Not Disturb is Ormus's phone-wide switch, not an alert of the tile: the decision of record does not cover it.

@@ -78,4 +78,23 @@ class OrmusWidgetsTest {
             }
         }
     }
+
+    /**
+     * A source with a tile of its own (Ormus, 2026-12-05: "Omi actions should be in a separate widget to the main wait on
+     * you widget"): that tile is the decisions tile with four lines changed (scripts/ormus-decisions-tiles.sh); one
+     * edited by hand drifts from its source. The decisions tile leaves out exactly the sources that have such a tile.
+     */
+    @Test fun aSourcesOwnTileIsTheDecisionsTileWithFourLinesChanged() {
+        val dir = java.io.File("../app/src/main/assets/ormus/widgets")
+        val lines = java.io.File(dir, "32-decisions.owl").readText().split("\n")
+        val tiles = listOf(Triple("omi", "OMI", 2 to "6x3"))
+        assertEquals("every 33-decisions tile is one the script writes", tiles.map { "33-decisions-${it.first}.owl" }.toSet(), dir.listFiles().orEmpty().map { it.name }.filter { it.startsWith("33-decisions-") }.toSet())
+        assertEquals("the decisions tile leaves out the sources that have a tile of their own", 1, lines.count { it == "  let apart = [${tiles.joinToString(", ") { "\"${it.second}\"" }}]" })
+        for ((name, src, place) in tiles) {
+            val swaps = mapOf("widget \"decisions\" {" to "widget \"decisions-$name\" {", "  page: 1" to "  page: ${place.first}", "  size: 6x9" to "  size: ${place.second}", "  let only = \"\"" to "  let only = \"$src\"")
+            for (from in swaps.keys) assertEquals("$from once in 32-decisions.owl", 1, lines.count { it == from })
+            val expected = lines.joinToString("\n") { swaps[it] ?: it }
+            assertEquals("33-decisions-$name.owl is 32-decisions.owl with four lines changed", expected, java.io.File(dir, "33-decisions-$name.owl").readText())
+        }
+    }
 }

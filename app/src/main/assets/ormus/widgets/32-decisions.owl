@@ -4,12 +4,20 @@ widget "decisions" {
   size: 6x9
   minSize: 4x3
 
-  meta { owl: 23; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, in the feed's order (the lowest rank first). A tall tile (480 dp) also lists the first three, a tap on one shows it, and says when the last digest went or that its upload failed. Each ask shows its choices as keys, the recommended one first and in gold; one tap on a choice sends it to sg's decide tool, which sends it to the orchestrator. A key does nothing for 0.7 s after another ask comes on screen or the tile comes into view, and a tap too soon starts that wait again and buzzes. The phone sends a choice's number, never text of its own; the one exception is words he speaks: a speak key at the bottom of an ask with a signature dictates with his own voice, shows the line sg will type, Answer to <id>: and the text, and only his tap on send, at least 0.7 s after the stop tap, after the text shows and after anything changes the card, sends it to the same tool, for that ask alone; a tap on cancel, or another ask on screen, drops it. An at-my-desk key beside next marks an ask he can only do at his computer: it goes after every other ask, its header says so, and the same key brings it back to the top; the mark stays on the phone, across restarts, until the ask changes or is gone, and nothing is sent. An ignore key beside it takes an ask off the tile without an answer: nothing is sent and no agent is told; it stays off, across restarts, until the ask changes or is gone, and a key under that row brings the ignored asks back. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.2"; license: "MIT"; category: "productivity" }
+  meta { owl: 23; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, in the feed's order (the lowest rank first). A tall tile (480 dp) also lists the first three, a tap on one shows it, and says when the last digest went or that its upload failed. Each ask shows its choices as keys, the recommended one first and in gold; one tap on a choice sends it to sg's decide tool, which sends it to the orchestrator. A key does nothing for 0.7 s after another ask comes on screen or the tile comes into view, and a tap too soon starts that wait again and buzzes. The phone sends a choice's number, never text of its own; the one exception is words he speaks: a speak key at the bottom of an ask with a signature dictates with his own voice, shows the line sg will type, Answer to <id>: and the text, and only his tap on send, at least 0.7 s after the stop tap, after the text shows and after anything changes the card, sends it to the same tool, for that ask alone; a tap on cancel, or another ask on screen, drops it. An at-my-desk key beside next marks an ask he can only do at his computer: it goes after every other ask, its header says so, and the same key brings it back to the top; the mark stays on the phone, across restarts, until the ask changes or is gone, and nothing is sent. An ignore key beside it takes an ask off the tile without an answer: nothing is sent and no agent is told; it stays off, across restarts, until the ask changes or is gone, and a key under that row brings the ignored asks back. The Omi pendant's action cards are not here: they have this same tile for themselves (33-decisions-omi.owl), which shows that one source. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.2"; license: "MIT"; category: "productivity" }
 
   // sg's decisions feed (ormus-feeds): the open asks of each orchestrator and the documents on the reMarkable. It is
   // read-only; an answer goes through the decide tool below, which checks it all again.
   source f = http("https://sg.tailb43a3a.ts.net/feeds/decisions.json") every 60s json timeout 20s status
   source now = clock every 1m
+
+  // The one source this tile shows. With none, it shows every source but those in `apart`, which have a tile of their
+  // own (Ormus, 2026-12-05: "Omi actions should be in a separate widget to the main wait on you widget"): that tile,
+  // 33-decisions-omi.owl, is this file with four lines changed, its name, its page, its size and the line below
+  // (scripts/ormus-decisions-tiles.sh writes it). Both read the one feed, and each says only its own sources' asks,
+  // errors, digests and documents.
+  let only = ""
+  let apart = ["OMI"]
 
   // One answer at a time. An ask is named by `src|id|sig|recommended`: the sig changes when the orchestrator rewrites the question
   // or its choices, and the recommendation is part of the name because it orders the keys, so a key drawn for the old
@@ -197,10 +205,11 @@ widget "decisions" {
   // tile posts it as a notification: a new digest, a digest upload that failed, a decision that got rank 1. It holds the
   // source's name, the decision's id and the count of open decisions, nothing else. The one Ormus widget that notifies
   // (Ormus, 2026-11-30, "The launcher tile"; Mercurio keeps every other alert). It starts as a notice that is none; the
-  // same notice sent again is the same value, which runs nothing. A notice picks and answers nothing.
+  // same notice sent again is the same value, which runs nothing. A notice picks and answers nothing. A tile of one
+  // source (`only`) posts none: sg sends the notices to this tile by its file name, and a copy must never post them twice.
   state alert = {n: 0}
   on alert {
-    if value != null && startsWith(toJson(value), "{") && startsWith(toJson(value.title), "\"") {
+    if only == "" && value != null && startsWith(toJson(value), "{") && startsWith(toJson(value.title), "\"") {
       notify(value.title, startsWith(toJson(value.text), "\"") ? value.text : "")
     }
   }
@@ -211,7 +220,7 @@ widget "decisions" {
   let listed = f != null && f.ok && f.out != null && f.out.asks != null && startsWith(toJson(f.out.asks), "[")
   let data = listed ? f.out : null
   // The feed lists the open asks by rank, then those with none, oldest first; what was just answered or found gone is left out.
-  let listedOpen = listed ? data.asks.filter(a => (indexOf(closed, "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}") ?? -1) < 0) : []
+  let listedOpen = listed ? data.asks.filter(a => (only == "" ? (indexOf(apart, a.src) ?? -1) < 0 : a.src == only) && (indexOf(closed, "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}") ?? -1) < 0) : []
   // The asks he ignored are off the tile: not shown, not counted, not answered. Only their number is said.
   let open = listedOpen.filter(a => (indexOf(ignored, "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}") ?? -1) < 0)
   let nIgnored = len(listedOpen) - len(open)
@@ -247,10 +256,14 @@ widget "decisions" {
   let fresh = now == null || now - busyAt < 120
   // The headline's right side, in order: the feed's trouble, then how the last answer went when its ask is not on screen.
   let away = said != "" && fresh && (card == null || saidFor != "${card.src}|${card.id}|${card.sig}|${card.recommended ?? 0}")
-  let trouble = down || lag || (data != null && (data.errors ?? 0) > 0)
-  let status = f == null ? "…" : down ? "sg doesn't answer" : lag ? "as of ${floor((now - data.generated) / 60)}m ago" : data != null && (data.errors ?? 0) > 0 ? "${data.errors} unreadable" : away ? said : busy != "" ? "sending…" : atDesk > 0 && nIgnored > 0 ? "${atDesk} at your desk · ${nIgnored} ignored" : atDesk > 0 ? "${atDesk} at your desk" : nIgnored > 0 ? "${nIgnored} ignored" : ""
+  // What sg could not read of this tile's sources: their rows of `source_errors` (ormus-feeds, 2026-12-05). A feed
+  // without the rows gives its whole count.
+  let errs = data == null ? 0 : startsWith(toJson(data.source_errors), "[") ? sum(data.source_errors.filter(a => (only == "" ? (indexOf(apart, a.src) ?? -1) < 0 : a.src == only)), a => a.errors ?? 0) : (data.errors ?? 0)
+  let trouble = down || lag || errs > 0
+  let status = f == null ? "…" : down ? "sg doesn't answer" : lag ? "as of ${floor((now - data.generated) / 60)}m ago" : errs > 0 ? "${errs} unreadable" : away ? said : busy != "" ? "sending…" : atDesk > 0 && nIgnored > 0 ? "${atDesk} at your desk · ${nIgnored} ignored" : atDesk > 0 ? "${atDesk} at your desk" : nIgnored > 0 ? "${nIgnored} ignored" : ""
 
-  let rm = data != null && len(data.remarkable ?? []) > 0 ? data.remarkable[0] : null
+  let rms = data != null && startsWith(toJson(data.remarkable), "[") ? data.remarkable.filter(a => (only == "" ? (indexOf(apart, a.src) ?? -1) < 0 : a.src == only)) : []
+  let rm = len(rms) > 0 ? rms[0] : null
   // The line leaves out what the row lacks: no empty name, no count of nothing, "1 needs" but "2 need".
   let rmDoc = rm == null ? "" : rm.doc ?? ""
   let rmCount = rm == null ? 0 : int(rm.review ?? 0) ?? 0
@@ -263,7 +276,7 @@ widget "decisions" {
   // with the list above it in a 5x8, the last choice of a typical ask (two lines, three choices) would be below the card's view.
   let tall = (tileHeight ?? 0) >= 700
   let top = tall ? take(asks, 3) : []
-  let logs = data != null && startsWith(toJson(data.digests), "[") ? data.digests.filter(d => startsWith(toJson(d.events), "[") && len(d.events) > 0) : []
+  let logs = data != null && startsWith(toJson(data.digests), "[") ? data.digests.filter(a => (only == "" ? (indexOf(apart, a.src) ?? -1) < 0 : a.src == only) && startsWith(toJson(a.events), "[") && len(a.events) > 0) : []
   let log = len(logs) > 0 ? logs[0].events : []
   let lastEvent = len(log) > 0 ? last(log) : null
   let sentEvent = last(log.filter(e => e.ok))
@@ -646,7 +659,8 @@ widget "decisions" {
     gap: 8
     Row {
       align: center
-      Text { text: waiting == 0 ? "decisions" : waiting == 1 ? "1 waits on you" : "${waiting} wait on you"; font: serif; fontSize: 20; bold: false; color: waiting > 0 ? red : foreground; weight: 1; maxLines: 1 }
+      // The Omi tile's cards are proposals, not questions that block an agent: its headline names them and is never red.
+      Text { text: only == "" ? (waiting == 0 ? "decisions" : waiting == 1 ? "1 waits on you" : "${waiting} wait on you") : (waiting == 0 ? "Omi actions" : waiting == 1 ? "1 Omi action" : "${waiting} Omi actions"); font: serif; fontSize: 20; bold: false; color: waiting > 0 && only == "" ? red : foreground; weight: 1; maxLines: 1 }
       Text { text: status; fontSize: 12; color: trouble || (away && said != "sent") ? red : muted; maxLines: 1 }
     }
     if tall {
@@ -665,7 +679,7 @@ widget "decisions" {
       }
     }
     if card == null {
-      Text { text: listed ? "nothing waits on you" : f == null ? "" : "no list to answer from"; fontSize: 15; color: listed ? accent : red; maxLines: 1 }
+      Text { text: listed ? (only == "" ? "nothing waits on you" : "no action to look at") : f == null ? "" : "no list to answer from"; fontSize: 15; color: listed ? accent : red; maxLines: 1 }
       if nIgnored > 0 {
         Ignored { n: nIgnored }
       }
