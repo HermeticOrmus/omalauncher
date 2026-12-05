@@ -1,0 +1,60 @@
+widget "omi" {
+  page: 601
+  order: 9
+  size: 6x2
+  minSize: 3x2
+
+  meta { owl: 8; description: "The Omi pendant at a glance: recording or not (the age of the last chunk), audio minutes today, conversations today by outcome (in Scribe, kept private, in progress), the open proposals on the decisions tile, and a red line when the receiver on sg is down or no audio came for 10 minutes. Counts and times only. Tap opens the Omi relay app."; version: "1.0"; license: "MIT"; category: "system" }
+
+  // Built on sg (ormus-feeds, feeds/omi.py) every minute from the receiver's own count files: no word, title or
+  // client of a recording is in it. "Today" is Panama time.
+  source f = http("https://sg.tailb43a3a.ts.net/feeds/omi.json") every 1m json timeout 20s status
+  source now = clock every 1m
+
+  let data = f != null && f.ok && f.out != null && f.out.receiver != null ? f.out : null
+  let conv = data != null ? data.conversations : null
+  let age = data != null ? data.last_chunk_age_s : null
+  let stale = data != null && now != null && now - data.generated > 300
+  let recording = data != null && data.recording && !stale
+  let ageText = age == null ? "no chunk yet" : age < 60 ? "${age}s ago" : age < 3600 ? "${floor(age / 60)}m ago" : "${floor(age / 3600)}h ago"
+  let hours = data != null ? floor(data.audio_min_today / 60) : 0
+  let minutes = data != null ? data.audio_min_today - hours * 60 : 0
+  let audioText = hours > 0 ? "${hours}h ${minutes}m" : "${minutes}m"
+  let open = data != null && data.proposals != null ? data.proposals : 0
+  let trouble = data != null && data.alert != null ? data.alert : null
+
+  Column {
+    gap: 6
+    onTap: androidApp("solutions.ormus.omi")
+    Row {
+      align: center
+      Text { text: "omi · ${data == null ? "…" : recording ? "recording" : "not recording"}"; style: muted; weight: 1 }
+      Text {
+        text: f == null ? "…" : !f.ok ? "sg doesn't answer" : data == null ? "unreadable" : stale ? "as of ${floor((now - data.generated) / 60)}m ago" : "last chunk ${ageText}"
+        style: small
+        color: f != null && (!f.ok || data == null || stale) ? red : muted
+        maxLines: 1
+      }
+    }
+    if data != null {
+      Row {
+        gap: 12
+        align: center
+        Text { text: audioText; fontSize: 28; color: recording ? foreground : muted }
+        Text { text: "audio today"; style: small; color: muted; weight: 1 }
+        if open > 0 {
+          Text { text: "${open} to decide"; style: small; color: accent; maxLines: 1 }
+        }
+      }
+      Text {
+        text: "${conv.scribe} in Scribe · ${conv.kept} kept private · ${conv.working + conv.parked} in progress"
+        style: small
+        color: muted
+        maxLines: 1
+      }
+    }
+    if trouble != null {
+      Text { text: trouble; style: small; color: red; maxLines: 2 }
+    }
+  }
+}
