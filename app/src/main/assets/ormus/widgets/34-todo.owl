@@ -1,0 +1,200 @@
+widget "todo" {
+  page: 601
+  order: 10
+  size: 6x6
+  minSize: 4x3
+
+  meta { owl: 23; description: "His own to-dos, kept with the To-do key on an Omi card of the decisions tile: the open items in the list's order, each with how long ago it was kept. A tap on an item shows its two keys, done and later, with the reply sg will type under each. A key sends only 0.7 s after it is shown, to sg's decide tool, which sends it to omi-orch. A tapped item stays, dimmed, until omi-orch has taken it: done removes it, later moves it to the end of the list. Nothing leaves the list by itself. A swipe up or down scrolls a long list."; version: "1.0"; license: "MIT"; category: "productivity" }
+
+  // sg's to-do feed (ormus-feeds, feeds/todo.py): the open items, each with the sig and the two replies bin/decide checks.
+  source f = http("https://sg.tailb43a3a.ts.net/feeds/todo.json") every 60s json timeout 20s status
+  source now = clock every 1m
+
+  // An item is named `id|sig`: later gives it a new id, so a key drawn for the old one never sends for the new. `pick`
+  // is the item whose keys are shown, `pickedAt` when (`time`) they were shown or a read last moved the list.
+  state pick = ""
+  state pickedAt = -100
+  // Items the decide tool took or holds: drawn as waiting at once, before the feed says so.
+  state sent = []
+  // `busy` is the item a key is on its way for, `busyAt` when (clock seconds), `mark` the number its reply carries back.
+  state busy = ""
+  state busyAt = 0
+  state mark = 0
+  state reply = ""
+  state said = ""
+
+  // A read can drop an item above the one with keys, which then move: they wait 0.7 s again.
+  on f {
+    if pick != "" {
+      pickedAt = time
+    }
+  }
+
+  // The decide tool over SSH, as the decisions tile calls it: the values are JSON on stdin, never read as code.
+  on reply {
+    let got = parseJson(value ?? "")
+    // Another send's answer, late: the last send's own answer is still to come.
+    let late = mark > 0 && got != null && got.n != null && got.n != mark
+    if !late {
+      let r = got != null && got.r != null && got.r.ok != null ? got.r : null
+      let out = r == null ? "" : (r.r ?? "")
+      if out == "held" {
+        sent = take(flatten([[busy], sent]), 100)
+        said = "held: look in omi-orch"
+      } else if r != null && r.ok {
+        haptic()
+        sent = take(flatten([[busy], sent]), 100)
+        said = "sent"
+      } else {
+        // No answer is never "nothing was sent": the item stays live, and sg refuses a second send of one it has.
+        said = r == null ? "no answer: sg may have it, look again" : out == "changed" ? "it changed: look again" : out == "gone" ? "already answered or closed" : "not sent: ${r.why ?? "sg said no"}"
+      }
+      busy = ""
+      pick = ""
+      refresh()
+    }
+  }
+  // A send whose answer never comes would keep every key dead: the first minute tick 90 s or more after the tap frees them.
+  on now {
+    if busy != "" && now % 60 == 0 && now - busyAt >= 90 {
+      busy = ""
+      pick = ""
+      said = "no answer: sg may have it, look again"
+    }
+  }
+
+  let decideSsh = "ssh -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 sg projects/ormus-feeds/bin/decide -"
+
+  // `items` must be a list: anything else is a list that cannot be read, never "nothing to do".
+  let listed = f != null && f.ok && f.out != null && f.out.items != null && startsWith(toJson(f.out.items), "[")
+  let data = listed ? f.out : null
+  let items = listed ? data.items.filter(i => i.id != null && i.sig != null && i.text != null) : []
+  let count = listed ? max(len(items), int(data.count ?? 0) ?? 0) : 0
+  let names = items.map(i => "${i.id}|${i.sig}")
+  // The keys of an item that left the list, or changed, are not shown for what comes in its place.
+  when pick != "" && (indexOf(names, pick) ?? -1) < 0 {
+    pick = ""
+  }
+
+  let lag = data != null && now != null && data.generated != null && now - data.generated > 180
+  let down = f != null && !(f.ok && f.out != null)
+  let trouble = down || (f != null && !listed) || lag
+  let status = f == null ? "…" : down ? "sg doesn't answer" : !listed ? "list not readable" : lag ? "as of ${floor((now - data.generated) / 60)}m ago" : busy != "" ? "sending…" : said
+
+  component Key(word, strong = false, quiet = false) {
+    Box {
+      fill: width
+      padding: [14, 12]
+      radius: 8 * corners
+      background: strong ? accent : alpha(foreground, 0.09)
+      opacity: quiet ? 0.45 : 1
+      Text { text: word; fontSize: 15; bold: true; align: center; color: strong ? background : foreground }
+    }
+  }
+
+  // One key of an item and, under it, the exact line sg types for it. Only a choice whose reply is that line gets a key:
+  // the tile never offers to send words it does not know. `word` is "done" or "later".
+  component Send(i, word, strong = false) {
+    Column {
+      gap: 4
+      let c = startsWith(toJson(i.choices), "[") ? find(i.choices, o => o.reply == "omi-proposal ${i.id} ${word}") : null
+      if c != null {
+        Box {
+          fill: width
+          onTap: {
+            let k = "${i.id}|${i.sig}"
+            let o = find(i.choices, x => x.reply == "omi-proposal ${i.id} ${word}")
+            if time < pickedAt {
+              // The frame clock restarted since the keys were shown: nothing is sent.
+              pick = ""
+              said = "tap the item again"
+            } else if busy == "" && pick == k && o != null && i.waiting != true && (indexOf(sent, k) ?? -1) < 0 && time - pickedAt >= 0.7 {
+              busy = k
+              mark = 1 + int(random(1000000000))
+              busyAt = now ?? 0
+              said = ""
+              reply = run("r=$(printf %s ${sh(toJson({src: "TODO", id: i.id, n: o.n, sig: i.sig}))} | ${decideSsh}); x=$?; [ -n \"$r\" ] || r=null; printf '{\"n\":%s,\"r\":%s,\"x\":%s}' ${mark} \"$r\" $x")
+            }
+          }
+          Key { word: word; strong: strong; quiet: busy != "" }
+        }
+        Text { text: c.reply; fontSize: 12; color: muted }
+      }
+    }
+  }
+
+  component Item(i) {
+    Column {
+      gap: 6
+      let k = "${i.id}|${i.sig}"
+      let waiting = i.waiting == true || (indexOf(sent, k) ?? -1) >= 0
+      let ago = i.created_at == null || now == null ? "" : fmtAgo(i.created_at, now)
+      Box {
+        fill: width
+        padding: [12, 10]
+        radius: 8 * corners
+        background: alpha(foreground, pick == k ? 0.14 : 0.07)
+        onTap: {
+          let k1 = "${i.id}|${i.sig}"
+          if busy == "" && i.waiting != true && (indexOf(sent, k1) ?? -1) < 0 {
+            if pick == k1 {
+              pick = ""
+            } else {
+              pick = k1
+              pickedAt = time
+              said = ""
+            }
+          }
+        }
+        Column {
+          gap: 2
+          Text { text: i.text; fontSize: 15; color: waiting ? muted : foreground }
+          if waiting {
+            Text { text: "sent: waiting for omi-orch"; fontSize: 12; color: accent; maxLines: 1 }
+          } else if ago != "" {
+            Text { text: ago == "now" || startsWith(ago, "in ") ? "kept just now" : "kept ${ago} ago"; fontSize: 12; color: muted; maxLines: 1 }
+          }
+        }
+      }
+      if pick == k && !waiting {
+        Row {
+          gap: 8
+          Box {
+            fill: width
+            weight: 1
+            Send { i: i; word: "done"; strong: true }
+          }
+          Box {
+            fill: width
+            weight: 1
+            Send { i: i; word: "later" }
+          }
+        }
+      }
+    }
+  }
+
+  Column {
+    gap: 8
+    Row {
+      gap: 8
+      align: center
+      Text { text: !listed ? "to-do" : count == 0 ? "nothing to do" : "${count} to do"; font: serif; fontSize: 20; bold: false; weight: 1; maxLines: 1 }
+      Text { text: status; fontSize: 12; color: trouble || (said != "" && said != "sent" && busy == "") ? red : muted; maxLines: 2 }
+    }
+    if listed && count == 0 {
+      Text { text: "the To-do key on an Omi card puts one here"; fontSize: 13; color: muted; maxLines: 2 }
+    }
+    Column {
+      weight: 1
+      scroll: true
+      gap: 6
+      for i in items key "${i.id}" {
+        Item { i: i }
+      }
+      if count > len(items) {
+        Text { text: "${count - len(items)} more after these"; fontSize: 12; color: muted; maxLines: 1 }
+      }
+    }
+  }
+}
