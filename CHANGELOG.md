@@ -10,8 +10,10 @@ What this fork adds to the release below it; none of it is in the Play build.
 
 - A to-do tile (`34-todo.owl`, Ormus, 2026-12-05: "stored somewhere and make sure that I do it") for the to-dos kept
   with the To-do key of an Omi card. It reads sg's `todo` feed. A tap on an item shows done and later, each with the
-  line sg will type; a key sends the item's number through sg's `decide` tool, 0.7 s or more after it is shown. A sent
-  item stays, dimmed, until the list itself drops it: done removes it, later moves it to the end.
+  line sg will type; a key sends the item's number through sg's `decide` tool. A key does nothing for 0.7 s after the
+  keys are shown, a read comes or the tile comes into view; a tap too soon starts that wait again and buzzes. The waits
+  count `uptime`, so the tile runs no frame clock. A sent item stays, dimmed, until the list itself drops it: done
+  removes it, later moves it to the end.
 - One tap answers a decision (Ormus, 2026-12-05: "the show buttn can be removed so i can just one tap directly on the
   option"). The decisions tile has no "show 1 · 2" key any more: each choice is a key from the start, and a key does
   nothing for 0.7 s after another ask comes on screen (next, a swipe, a row of the list, an answer, a feed read that

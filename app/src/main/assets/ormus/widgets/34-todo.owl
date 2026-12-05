@@ -4,14 +4,15 @@ widget "todo" {
   size: 6x6
   minSize: 4x3
 
-  meta { owl: 23; description: "His own to-dos, kept with the To-do key on an Omi card of the decisions tile: the open items in the list's order, each with how long ago it was kept. A tap on an item shows its two keys, done and later, with the reply sg will type under each. A key sends only 0.7 s after it is shown, to sg's decide tool, which sends it to omi-orch. A tapped item stays, dimmed, until omi-orch has taken it: done removes it, later moves it to the end of the list. Nothing leaves the list by itself. A swipe up or down scrolls a long list."; version: "1.0"; license: "MIT"; category: "productivity" }
+  meta { owl: 23; description: "His own to-dos, kept with the To-do key on a card of the Omi actions tile: the open items in the list's order, each with how long ago it was kept. A tap on an item shows its two keys, done and later, with the reply sg will type under each. A key does nothing for 0.7 s after the keys are shown, a read comes or the tile comes into view, and a tap too soon starts that wait again and buzzes. A key sends to sg's decide tool, which sends the reply to omi-orch. A tapped item stays, dimmed, until omi-orch has taken it: done removes it, later moves it to the end of the list. Nothing leaves the list by itself. A swipe up or down scrolls a long list."; version: "1.0"; license: "MIT"; category: "productivity" }
 
   // sg's to-do feed (ormus-feeds, feeds/todo.py): the open items, each with the sig and the two replies bin/decide checks.
   source f = http("https://sg.tailb43a3a.ts.net/feeds/todo.json") every 60s json timeout 20s status
   source now = clock every 1m
 
   // An item is named `id|sig`: later gives it a new id, so a key drawn for the old one never sends for the new. `pick`
-  // is the item whose keys are shown, `pickedAt` when (`time`) they were shown or a read last moved the list.
+  // is the item whose keys are shown. `pickedAt` is when (`uptime`, the phone's seconds: no frame clock runs for a
+  // wait) they were shown, a read came, the tile came into view or left it, or a key was tapped too soon.
   state pick = ""
   state pickedAt = -100
   // Items the decide tool took or holds: drawn as waiting at once, before the feed says so.
@@ -26,8 +27,15 @@ widget "todo" {
   // A read can drop an item above the one with keys, which then move: they wait 0.7 s again.
   on f {
     if pick != "" {
-      pickedAt = time
+      pickedAt = uptime
     }
+  }
+  // The tile comes back into view, or leaves it: a tap now was aimed at what he saw before.
+  when tileShown == true {
+    pickedAt = uptime
+  }
+  when tileShown == false {
+    pickedAt = uptime
   }
 
   // The decide tool over SSH, as the decisions tile calls it: the values are JSON on stdin, never read as code.
@@ -104,11 +112,12 @@ widget "todo" {
           onTap: {
             let k = "${i.id}|${i.sig}"
             let o = find(i.choices, x => x.reply == "omi-proposal ${i.id} ${word}")
-            if time < pickedAt {
-              // The frame clock restarted since the keys were shown: nothing is sent.
-              pick = ""
-              said = "tap the item again"
-            } else if busy == "" && pick == k && o != null && i.waiting != true && (indexOf(sent, k) ?? -1) < 0 && time - pickedAt >= 0.7 {
+            let may = busy == "" && pick == k && o != null && i.waiting != true && (indexOf(sent, k) ?? -1) < 0
+            if may && uptime - pickedAt < 0.7 {
+              // Too soon: the tap was likely meant for what was there before. The wait starts again and the phone buzzes.
+              pickedAt = uptime
+              haptic()
+            } else if may {
               busy = k
               mark = 1 + int(random(1000000000))
               busyAt = now ?? 0
@@ -141,7 +150,7 @@ widget "todo" {
               pick = ""
             } else {
               pick = k1
-              pickedAt = time
+              pickedAt = uptime
               said = ""
             }
           }

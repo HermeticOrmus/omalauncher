@@ -92,22 +92,45 @@ class OrmusTodoTileTest {
         }
     }
 
-    @Test fun aKeyDoesNothingRightAfterItIsShown() {
+    private fun List<String>.buzzedAndSentNothing() = any { it.startsWith("haptic") } && none { it.startsWith("run ") }
+
+    @Test fun aKeyDoesNothingRightAfterItIsShownAndATapTooSoonStartsTheWaitAgain() {
         val t = tile(feed(bank))
         t.clock = 10.0
         t.tap(program.root, "Call the bank kept 2h ago")
         t.clock = 10.3
-        assertTrue(t.tap(program.root, "done").isEmpty())
-        t.clock = 10.8
+        assertTrue(t.tap(program.root, "done").buzzedAndSentNothing())
+        t.clock = 10.8 // past the first wait, not past the one the early tap started
+        assertTrue(t.tap(program.root, "done").buzzedAndSentNothing())
+        t.clock = 11.6
         assertTrue(t.tap(program.root, "done").any { it.startsWith("run ") })
+    }
+
+    @Test fun theKeysWaitAgainWhenTheTileComesBackIntoView() {
+        val t = tile(feed(bank))
+        t.shown = Bool(true)
+        shown(t)
+        t.clock = 60.0
+        t.shown = Bool(false)
+        t.clock = 100.0
+        t.shown = Bool(true)
+        t.clock = 100.2
+        assertTrue(t.tap(program.root, "done").buzzedAndSentNothing())
+        t.clock = 101.0
+        assertTrue(t.tap(program.root, "done").any { it.startsWith("run ") })
+    }
+
+    @Test fun theTileRunsNoFrameClock() {
+        assertFalse(program.animated)
     }
 
     @Test fun aReadThatMovesTheListMakesTheKeysWaitAgain() {
         val t = shown(tile(feed(bank, quote)), "Send the quote")
+        t.clock = 30.0 // long after the keys were shown: only the read can start a wait now
         t.set("f", feed(quote))
-        t.clock = 11.3
-        assertTrue(t.tap(program.root, "done").isEmpty())
-        t.clock = 12.0
+        t.clock = 30.3
+        assertTrue(t.tap(program.root, "done").buzzedAndSentNothing())
+        t.clock = 31.1
         assertTrue(t.tap(program.root, "done").any { it.contains("todo-2") })
     }
 
