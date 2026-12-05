@@ -4,7 +4,7 @@ widget "omi" {
   size: 6x2
   minSize: 3x2
 
-  meta { owl: 8; description: "The Omi pendant at a glance: recording or not (the age of the last chunk), audio minutes today, conversations today by outcome (in Scribe, kept private, in progress), the open proposals on the decisions tile, and a red line when the receiver on sg is down or no audio came for 10 minutes. Counts and times only. Tap opens the Omi relay app."; version: "1.0"; license: "MIT"; category: "system" }
+  meta { owl: 8; description: "The Omi pendant at a glance: recording or not (the age of the last chunk), audio minutes today, conversations today by outcome (in Scribe, kept private, in progress), the open proposals on the decisions tile, and a red line only when the receiver on sg is down. A quiet pendant is a neutral line, not recording since HH:MM. Counts and times only. Tap opens the Omi relay app."; version: "1.0"; license: "MIT"; category: "system" }
 
   // Built on sg (ormus-feeds, feeds/omi.py) every minute from the receiver's own count files: no word, title or
   // client of a recording is in it. "Today" is Panama time.
@@ -22,6 +22,8 @@ widget "omi" {
   let audioText = hours > 0 ? "${hours}h ${minutes}m" : "${minutes}m"
   let open = data != null && data.proposals != null ? data.proposals : 0
   let trouble = data != null && data.alert != null ? data.alert : null
+  // Off every night: neutral, never red. The feed gives the time in Panama, with the weekday when it is not today.
+  let quietSince = data != null && !recording && data.last_chunk_label != null ? "not recording since ${data.last_chunk_label}" : null
 
   Column {
     gap: 6
@@ -55,6 +57,8 @@ widget "omi" {
     }
     if trouble != null {
       Text { text: trouble; style: small; color: red; maxLines: 2 }
+    } else if quietSince != null {
+      Text { text: quietSince; style: small; color: muted; maxLines: 1 }
     }
   }
 }
