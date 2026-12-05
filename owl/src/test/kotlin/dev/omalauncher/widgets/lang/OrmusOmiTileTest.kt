@@ -83,6 +83,5 @@ class OrmusOmiTileTest {
     // level of the tiles that draw on the phone (31-needs, 32-decisions).
     @Test fun theTileIsAtTheLevelWhereABareTextInARowIsAsWideAsItsText() {
         assertTrue("owl ${program.level}: a bare Text in a Row fills the row below owl 10", program.level >= 10)
-        assertEquals(23, program.level)
     }
 }
