@@ -32,6 +32,10 @@ widget "omi" {
     Row {
       align: center
       Text { text: "omi · ${data == null ? "…" : recording ? "recording" : "not recording"}"; style: muted; weight: 1 }
+      // A source of the feed that could not be read (not red: red is for the alert and the feed's own trouble).
+      if data != null && data.errors != null && data.errors > 0 {
+        Text { text: "${data.errors} source error${data.errors == 1 ? "" : "s"}"; style: small; color: accent; maxLines: 1 }
+      }
       Text {
         text: f == null ? "…" : !f.ok ? "sg doesn't answer" : data == null ? "unreadable" : stale ? "as of ${floor((now - data.generated) / 60)}m ago" : "last chunk ${ageText}"
         style: small

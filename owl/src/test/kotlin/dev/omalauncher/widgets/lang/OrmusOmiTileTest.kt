@@ -16,11 +16,12 @@ class OrmusOmiTileTest {
     private fun feed(
         receiver: String = "active",
         generatedAgo: Int = 10,
+        errors: Int = 0,
         chunkAgo: Int = 15,
         parked: Int = 0,
         alert: String = "null",
     ) = Json.parse(
-        """{"ok": true, "code": 200, "out": {"generated": ${now.toLong() - generatedAgo}, "errors": 0, "receiver": "$receiver",
+        """{"ok": true, "code": 200, "out": {"generated": ${now.toLong() - generatedAgo}, "errors": $errors, "receiver": "$receiver",
         "recording": true, "last_chunk_age_s": 5, "last_chunk_at": ${now.toLong() - chunkAgo}, "last_chunk_label": "21:40",
         "audio_min_today": 96, "voice_min_today": 71, "chunks_today": 190,
         "conversations": {"scribe": 3, "kept": 1, "working": 1, "parked": $parked}, "proposals": 2, "alert": $alert}}""",
@@ -35,11 +36,22 @@ class OrmusOmiTileTest {
     }
 
     @Test fun aStaleFeedCannotSayRecordingOrAFiveSecondAge() {
-        // The feed says "recording, 5 s" but is 250 s old and its chunk 250 s old on the phone's clock.
-        val lines = tile(feed(generatedAgo = 250, chunkAgo = 250)).lines(program.root)
+        // The feed says "recording, 5 s" but is 400 s old (past the 300 s cutoff, so the stale header shows) and its chunk too.
+        val t = tile(feed(generatedAgo = 400, chunkAgo = 400))
+        val lines = t.lines(program.root)
         assertFalse("$lines", "omi · recording" in lines)
         assertTrue("$lines", "omi · not recording" in lines)
         assertFalse("$lines", lines.any { it.contains("5s ago") })
+        assertTrue("the stale header is shown, in red: $lines", "as of 6m ago" in lines)
+        assertEquals("red", t.colorOfText(program.root, "as of 6m ago"))
+    }
+
+    @Test fun sourceErrorsShowInGoldNeverRedAndNotWhenZero() {
+        val t = tile(feed(errors = 2))
+        assertTrue("${t.lines(program.root)}", "2 source errors" in t.lines(program.root))
+        assertEquals("accent", t.colorOfText(program.root, "2 source errors"))
+        assertTrue("1 source error" in tile(feed(errors = 1)).lines(program.root))
+        assertFalse(tile(feed(errors = 0)).lines(program.root).any { it.contains("source error") })
     }
 
     @Test fun aQuietPendantIsANeutralLineNeverRed() {
