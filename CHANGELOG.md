@@ -8,6 +8,19 @@ Dates are when the build was uploaded to Play.
 
 What this fork adds to the release below it; none of it is in the Play build.
 
+- One tap answers a decision (Ormus, 2026-12-05: "the show buttn can be removed so i can just one tap directly on the
+  option"). The decisions tile has no "show 1 · 2" key any more: each choice is a key from the start, and a key does
+  nothing for 0.7 s after another ask comes on screen (next, a swipe, a row of the list, an answer, a feed read that
+  changes the ask or its recommendation) or the tile comes into or leaves view; a tap too soon starts that wait again
+  and buzzes, so a burst of taps never answers an ask he did not read. The first ask the tile shows waits too, and a
+  tap on an ask the change trigger missed counts as the change (a buzz, nothing sent). The waits count `uptime`; the
+  tile reads `time` nowhere, so it runs no frame clock, and the "tap show again" line after a redraw is gone with it.
+- An "ignore" key on the decisions card, beside next and "at my desk" (Ormus, 2026-12-05: "the wait on you widget needs
+  a skip or ignore option"): the ask leaves the tile without an answer and is not counted; the status says how many are
+  ignored. It stays off, across restarts, until an agent changes the ask or it is gone. Nothing is sent and no agent is
+  told: the ask stays open in its orchestrator's queue. A "show N ignored" key under that row (and in the empty tile)
+  brings them all back, each at its place in the feed's order, so an ask ignored by a slip is never lost. Next, the
+  desk key and the ignore key share the row in 5, 11 and 7 parts.
 - One tap answers a Needs you card (Ormus, 2026-12-01: "one click multiple choice for needs you cards"). The card the
   list puts in the place of one that left (answered, or withdrawn by its session) shows its keys at once, with no
   "show 1 · 2" key first; every key waits 0.7 s after another card comes on screen (a swipe, or a card that left), and a
