@@ -12,7 +12,7 @@ What this fork adds to the release below it; none of it is in the Play build.
   recorded, his pick: "Phone events, no words"). The launcher keeps one file a day: how often and how long home, each
   home page and each widget's tile were in view (a tile only while home is), each tile's taps by what they did (send,
   open, speech, screen, buzz, local; one touch is one count: a tap, a long press, the end of a drag, or a key's press
-  where the key has no tap and no long press of its own; the steps of a drag and a key's repeats do not count), the
+  where the key has no tap of its own (then its long press does not count the same touch again); the steps of a drag and a key's repeats do not count), the
   actions it ran by name and its errors as a number. A file holds numbers, widget file names, page
   numbers and those fixed words: never a value a widget showed, got or sent, never an app's name, never a key. The
   launcher's own files are in a folder nothing else reaches; Linux sees a copy of each as

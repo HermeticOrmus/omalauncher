@@ -995,7 +995,8 @@ private fun handlers(
                             { o ->
                                 claim?.claim()
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                fire(a, o.x, o.y)
+                                // Omalauncher Ormus: one touch is one count (OrmusUsage.longPressCounts).
+                                fire(a, o.x, o.y, counted = dev.omalauncher.OrmusUsage.longPressCounts(el.handlers["onPress"] != null, tap != null))
                             }
                         },
                     onTap = tap?.let { a -> { o -> fire(a, o.x, o.y) } },
@@ -1097,8 +1098,8 @@ private fun handlers(
                             press?.let { a ->
                                 fun run(n: Int) = a.run(p.env, listOf(Num((at.x / density).toDouble()), Num((at.y / density).toDouble()), Num(n.toDouble())))
                                 // Omalauncher Ormus counts the press once (OrmusUsage): not its repeats, and not on a key
-                                // whose tap or long press is counted already, so one touch is one count.
-                                (p.env.host as? WidgetInstance)?.takeIf { dev.omalauncher.OrmusUsage.pressCounts(tap != null, long != null) }?.tapped { run(0) } ?: run(0)
+                                // whose tap counts itself, so one touch is one count.
+                                (p.env.host as? WidgetInstance)?.takeIf { dev.omalauncher.OrmusUsage.pressCounts(tap != null) }?.tapped { run(0) } ?: run(0)
                                 if (p.now("repeats")?.truthy != true) return@let null
                                 scope.launch {
                                     delay(RepeatDelay)

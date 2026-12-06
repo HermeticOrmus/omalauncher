@@ -521,13 +521,16 @@ class OrmusUsage(
         val TAPS: Set<String> = linkedSetOf("send", "open", "speech", "screen", "buzz", "local")
 
         /**
-         * Whether a key's press is counted as the tap: only where the same key has no tap and no long press, which are
-         * counted themselves. One touch is one count.
+         * Whether a key's press is counted as the touch: only where the same key has no tap, which counts itself. So a
+         * short touch on a key with a press and a long press (the key bar's Hold) counts, at its press.
          */
-        fun pressCounts(
+        fun pressCounts(hasTap: Boolean) = !hasTap
+
+        /** Whether a long press is counted: not where the same touch was counted at its press already. */
+        fun longPressCounts(
+            hasPress: Boolean,
             hasTap: Boolean,
-            hasLongPress: Boolean,
-        ) = !hasTap && !hasLongPress
+        ) = !(hasPress && pressCounts(hasTap))
 
         /** One of [TAPS] for a tap whose handler ran the actions [acts] ([ACTS] words or [OTHER]). */
         fun tapKind(acts: Set<String>): String =

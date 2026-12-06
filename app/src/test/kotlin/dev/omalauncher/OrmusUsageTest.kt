@@ -460,11 +460,29 @@ class OrmusUsageTest {
     }
 
     @Test fun oneTouchOnAKeyIsOneCount() {
-        // The mic key of the key bar buzzes on press and speaks on tap: its tap is the count, not its press too.
-        assertTrue(OrmusUsage.pressCounts(hasTap = false, hasLongPress = false))
-        assertFalse(OrmusUsage.pressCounts(hasTap = true, hasLongPress = false))
-        assertFalse(OrmusUsage.pressCounts(hasTap = false, hasLongPress = true))
-        assertFalse(OrmusUsage.pressCounts(hasTap = true, hasLongPress = true))
+        // How many counts one touch gives, by the handlers of its key: (short touch, long touch).
+        fun counts(
+            press: Boolean,
+            tap: Boolean,
+            long: Boolean,
+        ): Pair<Int, Int> {
+            val atPress = if (press && OrmusUsage.pressCounts(tap)) 1 else 0
+            val short = atPress + if (tap) 1 else 0
+            val held = atPress + if (long && OrmusUsage.longPressCounts(press, tap)) 1 else if (!long && tap) 1 else 0
+            return short to held
+        }
+        // The key bar: D-pad keys (press only), the mic (press and tap), Hold (press and long press), Images (all three).
+        for (press in listOf(true, false)) {
+            for (tap in listOf(true, false)) {
+                for (long in listOf(true, false)) {
+                    if (!press && !tap && !long) continue
+                    val (short, held) = counts(press, tap, long)
+                    // A short touch on a key with only a long press runs nothing, so it counts nothing.
+                    assertEquals("press $press tap $tap long $long: a short touch", if (!press && !tap) 0 else 1, short)
+                    assertEquals("press $press tap $tap long $long: a long touch", 1, held)
+                }
+            }
+        }
     }
 
     @Test fun aFileOfTheLaunchersOwnThatCannotBeReadIsNotWrittenOverAtOnce() {
@@ -558,7 +576,8 @@ class OrmusUsageTest {
         assertOneLine(render, "fire(a, dx, dy, change.position.x, change.position.y, counted = false)")
         assertOneLine(render, "end?.let { fire(it, v.x, v.y) }")
         // One touch is one count: a key's press counts only where its tap and long press do not (pressCounts).
-        assertOneLine(render, "(p.env.host as? WidgetInstance)?.takeIf { dev.omalauncher.OrmusUsage.pressCounts(tap != null, long != null) }?.tapped { run(0) } ?: run(0)")
+        assertOneLine(render, "(p.env.host as? WidgetInstance)?.takeIf { dev.omalauncher.OrmusUsage.pressCounts(tap != null) }?.tapped { run(0) } ?: run(0)")
+        assertOneLine(render, "fire(a, o.x, o.y, counted = dev.omalauncher.OrmusUsage.longPressCounts(el.handlers[\"onPress\"] != null, tap != null))")
         assertOneLine(render, "(p.env.host as? WidgetInstance)?.tapped { run(0) } ?: run(0)")
         assertOneLine(render, "if (tap == null && long == null) m = m.then(keyPressed(p, press, release))")
         assertEquals(1, File(render).readLines().count { "counted = false" in it })
