@@ -215,10 +215,31 @@ class WidgetEngine(
 
     fun homeStarted() {
         started++
+        if (started == 1) usageShown(true)
     }
 
     fun homeStopped() {
         started = (started - 1).coerceAtLeast(0)
+        if (started == 0) usageShown(false)
+    }
+
+    /** Omalauncher Ormus: how home is used, in counts and never in values ([OrmusUsage]); null while [Ormus.USAGE_COUNTS] is off. */
+    val usage = if (Ormus.USAGE_COUNTS) dev.omalauncher.OrmusUsage(LauncherData.usageDir(context), BuildConfig.VERSION_CODE) else null
+    private var usageSaves: Job? = null
+
+    /** Home came into view or left it: counted, then saved every [USAGE_SAVE_MS] while it is in view and once as it leaves. */
+    private fun usageShown(shown: Boolean) {
+        val usage = usage ?: return
+        usage.home(shown)
+        usageSaves?.cancel()
+        usageSaves =
+            scope.launch(Dispatchers.IO) {
+                while (shown) {
+                    delay(USAGE_SAVE_MS)
+                    usage.save()
+                }
+                usage.save()
+            }
     }
 
     /**
@@ -325,6 +346,10 @@ class WidgetEngine(
 
     /** The page on screen; widgets on it and its neighbours stay live, the rest pause. */
     var activePage by mutableIntStateOf(1)
+
+    init {
+        usage?.let { usage -> scope.launch { snapshotFlow { activePage }.collect(usage::page) } }
+    }
 
     /** Pages chosen on the phone override the file's own `page:`, so store installs land where you are without editing the file. */
     fun setPage(
@@ -778,6 +803,7 @@ class WidgetEngine(
                     foreground = { (shownApps[name] ?: 0) > 0 || openScreen == name || name in shownPanels },
                 )
             prev?.takeIf { Ormus.mayAdopt(it.program, calendarOk) }?.let(inst::adopt)
+            inst.use = usage?.of(name)
             instances[spec.file.name] = inst
             // The spec as it is now, not as loaded: a move to another page (placeOnPage) replaces it without a reload.
             inst.start(scope) { isLive(specs.firstOrNull { it.file.name == name } ?: spec) }
@@ -1222,6 +1248,9 @@ class WidgetEngine(
 
         /** The widgets dir, relative to the guest home. */
         const val GUEST_DIR = ".config/omalauncher/widgets"
+
+        /** How often the usage counts are saved while home is in view. */
+        const val USAGE_SAVE_MS = 60_000L
 
         private const val AGENT_POINTER =
             "# omalauncher\n\nThis Arch system runs inside an Android launcher, omalauncher; its source is at " +

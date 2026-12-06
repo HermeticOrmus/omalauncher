@@ -8,6 +8,14 @@ Dates are when the build was uploaded to Play.
 
 What this fork adds to the release below it; none of it is in the Play build.
 
+- Usage counts (Ormus, 2026-12-06: "I want to upgrade the system every night based on how am I using it"; what may be
+  recorded, his pick: "Phone events, no words"). The launcher writes one file a day on the phone, which Linux sees as
+  `~/.config/omalauncher/usage/<day>.json`: how often and how long home, each home page and each widget's tile were in
+  view, each tile's taps by what they did (send, open, speech, screen, buzz, local), the actions it ran by name and its
+  errors as a number. A file holds numbers, widget file names, page numbers and those fixed words: never a value a
+  widget showed, got or sent, never an app's name, never a key. The launcher sends the files nowhere and asks for no
+  new permission; sg reads them over ssh for its nightly report. The newest 35 days stay. `Ormus.USAGE_COUNTS = false`
+  turns every count off (`OrmusUsage.kt`, `OrmusUsageTest`).
 - A to-do tile (`34-todo.owl`, Ormus, 2026-12-05: "stored somewhere and make sure that I do it") for the to-dos kept
   with the To-do key of an Omi card. It reads sg's `todo` feed. A tap on an item shows done and later, each with the
   line sg will type; a key sends the item's number through sg's `decide` tool. A key does nothing for 0.7 s after the

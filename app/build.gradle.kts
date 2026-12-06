@@ -22,8 +22,8 @@ android {
         applicationId = "dev.omalauncher.ormus"
         minSdk = 29
         targetSdk = 37
-        versionCode = 57
-        versionName = "1.5.0-ormus.57"
+        versionCode = 58
+        versionName = "1.5.0-ormus.58"
         ndk { abiFilters += "arm64-v8a" }
     }
 

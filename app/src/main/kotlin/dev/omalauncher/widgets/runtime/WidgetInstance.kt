@@ -292,7 +292,17 @@ class WidgetInstance(
 
     fun setShown(shown: Boolean) {
         tileShown.value = shown
+        use?.shown(shown)
     }
+
+    /**
+     * Omalauncher Ormus: where this widget's use is counted, by name and never by value ([dev.omalauncher.OrmusUsage]).
+     * Null for a preview's copy and in tests: nothing is counted then.
+     */
+    var use: dev.omalauncher.OrmusUsage.Of? = null
+
+    /** Runs a tap's or a long press's [handler]; the tap is counted by what the handler did. */
+    fun tapped(handler: () -> Unit) = use?.tap(handler) ?: handler()
 
     /** Slots of `state ... persist` and `history(...) persist`. */
     private val persisted = PersistedValues.slots(program)
@@ -545,6 +555,7 @@ class WidgetInstance(
         command: String,
         slot: Int,
     ) {
+        use?.act("run")
         services.run(command) { r ->
             if (r == null) return@run report("run: the command couldn't start")
             if (r.code != 0 && r.err.isNotBlank()) report("run: ${commandFailure(r)}")
@@ -571,6 +582,7 @@ class WidgetInstance(
         val bytes = (json ?: if (body == Null) "" else body.toString()).toByteArray()
         val sent = if (json != null && headers.keys.none { it.equals("Content-Type", true) }) headers + ("Content-Type" to "application/json") else headers
         val scope = scope ?: return
+        use?.act("post")
         scope.launch {
             val r = services.http(url, sent, POST_TIMEOUT_S, bytes, method, pin)
             val ok = r.code in 200..299
@@ -590,6 +602,7 @@ class WidgetInstance(
         name: String,
         args: List<Value>,
     ) {
+        use?.act(name)
         if (name == "refresh") {
             refresh()
             return
@@ -748,6 +761,7 @@ class WidgetInstance(
                 if (v.isEmpty()) m else m.replace(v, "•••").replace(urlEncode(v), "•••")
             }
         if (reported.add(message) && reported.size < 50) {
+            use?.error()
             Log.w("widgets", "${program.name}: $message")
             onError(message)
         }

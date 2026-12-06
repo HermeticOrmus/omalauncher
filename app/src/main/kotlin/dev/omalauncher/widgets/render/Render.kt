@@ -969,7 +969,11 @@ private fun handlers(
     fun fire(
         a: Action,
         vararg v: Float,
-    ) = a.run(p.env, v.map { Num((it / density).toDouble()) })
+    ) {
+        val at = v.map { Num((it / density).toDouble()) }
+        // Omalauncher Ormus counts the tap by what its handler did (OrmusUsage); a host that is no running widget has no count.
+        (p.env.host as? WidgetInstance)?.tapped { a.run(p.env, at) } ?: a.run(p.env, at)
+    }
     // One detector for both, so a long press isn't also a tap. Not on a tile, where long-press is the home screen's.
     val tap = el.handlers["onTap"]
     val long = el.handlers["onLongPress"]?.takeIf { LocalLongPress.current }

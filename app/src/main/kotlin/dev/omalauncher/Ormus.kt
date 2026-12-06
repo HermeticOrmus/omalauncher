@@ -44,6 +44,13 @@ object Ormus {
     const val UPSTREAM_NEWS = false
 
     /**
+     * Whether the launcher counts how home is used, into a file a day on the phone ([OrmusUsage]): numbers, widget file
+     * names and fixed words, never a value. Nothing is sent; sg reads the files over ssh for the nightly report (Ormus,
+     * 2026-12-06: "Phone events, no words"). False turns every count off: no file is read or written.
+     */
+    const val USAGE_COUNTS = true
+
+    /**
      * The phone's calendars are the today tile's, not the Linux guest's: the calendar permission is the whole app's, so
      * once allowed every guest process (an agent too) could read them all with `omalauncher calendar`. Off here, that
      * command answers "not allowed" (Ormus, 2026-11-14, after the review of the today tile 2.0). OrmusGuestCalendarTest
