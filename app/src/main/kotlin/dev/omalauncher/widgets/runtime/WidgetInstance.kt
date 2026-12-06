@@ -301,7 +301,7 @@ class WidgetInstance(
      */
     var use: dev.omalauncher.OrmusUsage.Of? = null
 
-    /** Runs a tap's or a long press's [handler]; the tap is counted by what the handler did. */
+    /** Runs the [handler] of a tap, a long press, a key press or the end of a drag; it is counted once, by what the handler did. */
     fun tapped(handler: () -> Unit) = use?.tap(handler) ?: handler()
 
     /** Slots of `state ... persist` and `history(...) persist`. */
@@ -1097,6 +1097,7 @@ class WidgetInstance(
     ) {
         val text = if (message is Obj || message is Lst) Json.write(message, MAX_TEXT) ?: return report("send: a message with colors or functions in it isn't JSON") else message.toString()
         val send = senders[slot] ?: return report("send: ${program.globals[slot].name} isn't connected")
+        use?.act("send")
         if (!send(text)) report("send: ${program.globals[slot].name}'s connection is closing")
     }
 

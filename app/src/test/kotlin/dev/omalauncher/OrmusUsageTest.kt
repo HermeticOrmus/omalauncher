@@ -21,13 +21,16 @@ import java.time.ZoneId
 /**
  * The usage counts of Omalauncher Ormus (OrmusUsage): what a day's file holds and, as much, what it never holds (Ormus,
  * 2026-12-06: "Phone events, no words"). The clocks are the test's own: [wall] for the day, [tick] for durations.
+ * [dir] is the launcher's own folder, [out] the one Linux sees.
  */
 class OrmusUsageTest {
-    private val dir = Files.createTempDirectory("oma-usage").toFile()
+    private val root = Files.createTempDirectory("oma-usage").toFile()
+    private val dir = File(root, "own")
+    private val out = File(root, "linux")
     private var wall = 1_796_580_000_000L // 2026-12-06 in UTC, well inside the day
     private var tick = 5_000L
 
-    private fun usage(build: Int = 58) = OrmusUsage(dir, build, { wall }, { tick }, { ZoneId.of("UTC") })
+    private fun usage(build: Int = 58) = OrmusUsage(dir, out, build, { wall }, { tick }, { ZoneId.of("UTC") })
 
     private fun pass(millis: Long) {
         wall += millis
@@ -36,7 +39,13 @@ class OrmusUsageTest {
 
     private fun file(day: String = "2026-12-06") = File(dir, "$day.json")
 
-    private fun read(day: String = "2026-12-06") = Json.parse(file(day).readText()) as Obj
+    private fun copy(day: String = "2026-12-06") = File(out, "$day.json")
+
+    /** The day's counts, which are the same in the launcher's own file and in the copy for Linux. */
+    private fun read(day: String = "2026-12-06"): Obj {
+        assertEquals(file(day).readText(), copy(day).readText())
+        return Json.parse(file(day).readText()) as Obj
+    }
 
     private fun Obj.at(vararg path: String): Any? {
         var v: Any? = this
@@ -45,12 +54,13 @@ class OrmusUsageTest {
     }
 
     @After fun clean() {
-        dir.deleteRecursively()
+        root.deleteRecursively()
     }
 
     @Test fun theDayOfTheTestClockIsTheOneTheTestsName() {
         usage().apply { home(true) }.save()
         assertEquals(listOf("2026-12-06.json"), dir.list()!!.toList())
+        assertEquals(listOf("2026-12-06.json"), out.list()!!.toList())
     }
 
     @Test fun homeAPageAndATileGetTheTimeTheyWereInView() {
@@ -71,16 +81,32 @@ class OrmusUsageTest {
         assertEquals(1L, d.at("tiles", "32-decisions.owl", "shows"))
     }
 
-    @Test fun aTileStillInViewWhenHomeLeavesStopsThere() {
-        // The tile's own "out of view" can come late or never (a widget file deleted while it showed).
+    @Test fun aTileIsCountedOnlyWhileHomeIsInViewAndGoesOnWhenHomeComesBack() {
+        // The tile's own "out of view" can come late or never, and its "in view" can come while home is hidden.
         val u = usage()
         u.home(true)
         u.tile("a.owl", true)
         pass(3_000)
         u.home(false)
+        u.tile("b.owl", true)
         pass(50_000)
         u.save()
         assertEquals(3_000L, read().at("tiles", "a.owl", "ms"))
+        assertNull("in view only while home was hidden: nothing to say yet", read().at("tiles", "b.owl"))
+        u.home(true) // no new "in view" from either tile
+        u.home(true) // said twice: one show
+        pass(2_000)
+        u.tile("a.owl", false)
+        pass(1_000)
+        u.home(false)
+        u.save()
+        val d = read()
+        assertEquals(5_000L, d.at("tiles", "a.owl", "ms"))
+        assertEquals(2L, d.at("tiles", "a.owl", "shows"))
+        assertEquals(3_000L, d.at("tiles", "b.owl", "ms"))
+        assertEquals(1L, d.at("tiles", "b.owl", "shows"))
+        assertEquals(6_000L, d.at("home", "ms"))
+        assertEquals(2L, d.at("home", "shows"))
     }
 
     @Test fun theTimeGoesToThePageOnScreenAndToNoPageWhileHomeIsHidden() {
@@ -119,10 +145,12 @@ class OrmusUsageTest {
             u.act("t.owl", "haptic")
             u.act("t.owl", "refresh")
         }
+        u.tap("t.owl") { u.act("t.owl", "send") } // to a web socket
+        u.tap("t.owl") { u.act("t.owl", "appAction") }
         u.save()
         val taps = (read().at("tiles", "t.owl", "taps") as Obj).fields.mapValues { (it.value as Num).v.toInt() }
-        assertEquals(mapOf("buzz" to 1, "send" to 1, "open" to 1, "speech" to 1, "screen" to 1, "local" to 2), taps)
-        assertEquals(7, taps.values.sum())
+        assertEquals(mapOf("buzz" to 1, "send" to 2, "open" to 2, "speech" to 1, "screen" to 1, "local" to 2), taps)
+        assertEquals(9, taps.values.sum())
     }
 
     @Test fun anActionOutsideATapIsNoTapAndAnotherWidgetsActionIsNotThisTaps() {
@@ -209,15 +237,15 @@ class OrmusUsageTest {
     }
 
     @Test fun aSaveThatFailsKeepsTheCountsForTheNextOne() {
-        dir.deleteRecursively()
         dir.writeText("a file where the folder should be")
         val u = usage()
         u.error("a.owl")
         assertFalse(u.save())
+        assertFalse("no copy without the launcher's own file", copy().exists())
         dir.delete()
         assertTrue(u.save())
         assertEquals(1L, read().at("tiles", "a.owl", "errors"))
-        assertFalse("no temp file is left", dir.list()!!.any { it.endsWith(".tmp") })
+        assertFalse("no temp file is left", (dir.list()!! + out.list()!!).any { it.endsWith(".tmp") })
     }
 
     @Test fun afterMidnightTheCountsStartAgainAndAnOpenTimeIsCutThere() {
@@ -246,18 +274,23 @@ class OrmusUsageTest {
     }
 
     @Test fun onlyTheNewestDaysStayAndNoOtherFileIsTouched() {
-        dir.mkdirs()
-        val old = (1..OrmusUsage.KEEP + 4).map { "2025-01-%02d.json".format(it) }.onEach { File(dir, it).writeText("{}") }
-        File(dir, "notes.txt").writeText("mine")
-        File(dir, "2025-01-01.json.bak").writeText("mine")
+        val old = (1..OrmusUsage.KEEP + 4).map { "2025-01-%02d.json".format(it) }
+        for (folder in listOf(dir, out)) {
+            folder.mkdirs()
+            old.forEach { File(folder, it).writeText("{}") }
+            File(folder, "notes.txt").writeText("mine")
+            File(folder, "2025-01-01.json.bak").writeText("mine")
+        }
         usage().apply { error("a.owl") }.save()
-        val left = dir.list()!!.toSet()
-        assertEquals(OrmusUsage.KEEP, left.count { Regex("""\d{4}-\d{2}-\d{2}\.json""").matches(it) })
-        assertTrue("2026-12-06.json" in left && "notes.txt" in left && "2025-01-01.json.bak" in left)
-        assertTrue(old.take(5).none { it in left } && old.drop(5).all { it in left })
+        for (folder in listOf(dir, out)) {
+            val left = folder.list()!!.toSet()
+            assertEquals(OrmusUsage.KEEP, left.count { Regex("""\d{4}-\d{2}-\d{2}\.json""").matches(it) })
+            assertTrue("2026-12-06.json" in left && "notes.txt" in left && "2025-01-01.json.bak" in left)
+            assertTrue(old.take(5).none { it in left } && old.drop(5).all { it in left })
+        }
     }
 
-    @Test fun aFileOfAnotherShapeOrFromAnotherHandAddsNothingOfItsOwn() {
+    @Test fun aFileOfTheLaunchersOwnOfAnotherShapeOrVersionAddsNothingOfItsOwn() {
         dir.mkdirs()
         for (text in listOf("not json", "[]", """{"v": 2, "day": "2026-12-06", "home": {"shows": 9, "ms": 9}}""", """{"v": 1, "day": "2026-12-05", "home": {"shows": 9, "ms": 9}}""")) {
             file().writeText(text)
@@ -287,6 +320,145 @@ class OrmusUsageTest {
         assertNull(d.at("tiles", "b.owl"))
     }
 
+    @Test fun whatLinuxPutsInItsFolderChangesNoCountAndIsNeverWrittenThrough() {
+        // Linux (an agent, a script) can write in the folder it sees. The launcher only puts its copies there.
+        out.mkdirs()
+        copy().writeText("""{"v": 1, "day": "2026-12-06", "home": {"shows": 99, "ms": 99}, "tiles": {"msg to mum: meet at 5": {"shows": 1, "ms": 1, "errors": 1, "taps": {"send": 7}, "acts": {}}}}""")
+        val u = usage()
+        u.error("a.owl")
+        assertTrue(u.save())
+        assertFalse("mum" in file().readText() || "mum" in copy().readText())
+        assertNull(read().at("home", "shows").takeIf { it == 99L })
+        assertEquals(setOf("a.owl"), (read().at("tiles") as Obj).fields.keys)
+
+        // A link where the copy goes, and where a temp file could go, points at a file the launcher must not write.
+        val private = File(root, "private.secret").apply { writeText("mine") }
+        for (name in listOf("2026-12-06.json", "2026-12-06.tmp", "2026-12-06.json.tmp")) {
+            File(out, name).delete()
+            Files.createSymbolicLink(File(out, name).toPath(), private.toPath())
+        }
+        u.error("a.owl")
+        assertTrue(u.save())
+        assertEquals("mine", private.readText())
+        assertFalse("the link is replaced by the copy", Files.isSymbolicLink(copy().toPath()))
+        assertEquals(2L, read().at("tiles", "a.owl", "errors"))
+
+        // A folder where the copy goes: the launcher's own file is still written, and the copy comes back later.
+        copy().delete()
+        copy().mkdirs()
+        File(copy(), "x").writeText("in the way")
+        u.error("a.owl")
+        assertTrue(u.save())
+        assertEquals(3L, (Json.parse(file().readText()) as Obj).at("tiles", "a.owl", "errors"))
+        assertFalse((dir.list()!!).any { it.endsWith(".tmp") })
+        copy().deleteRecursively()
+        u.error("a.owl")
+        assertTrue(u.save())
+        assertEquals(4L, read().at("tiles", "a.owl", "errors"))
+    }
+
+    @Test fun aClockThatGoesBackGoesOnWithThatDaysFile() {
+        // A flight west over midnight, a clock that is set right: the earlier day's counts are not written over.
+        val u = usage()
+        (0..4).forEach { u.error("w$it.owl") }
+        u.save()
+        wall += 86_400_000L
+        u.error("next.owl")
+        u.save()
+        wall -= 86_400_000L
+        u.error("late.owl")
+        u.error("w0.owl")
+        u.save()
+        val d = read("2026-12-06")
+        assertEquals(setOf("w0.owl", "w1.owl", "w2.owl", "w3.owl", "w4.owl", "late.owl"), (d.at("tiles") as Obj).fields.keys)
+        assertEquals(2L, d.at("tiles", "w0.owl", "errors"))
+        assertEquals(setOf("next.owl"), (read("2026-12-07").at("tiles") as Obj).fields.keys)
+        // Forward again, with no save in between the two changes of day.
+        wall += 86_400_000L
+        u.error("next.owl")
+        wall -= 86_400_000L
+        u.error("late.owl")
+        wall += 86_400_000L
+        u.save()
+        assertEquals(2L, read("2026-12-07").at("tiles", "next.owl", "errors"))
+        assertEquals(2L, read("2026-12-06").at("tiles", "late.owl", "errors"))
+        assertEquals(2L, read("2026-12-06").at("tiles", "w0.owl", "errors"))
+    }
+
+    @Test fun aDayThatEndedWhileTheDiskRefusedIsWrittenLaterAndInOrder() {
+        dir.writeText("a file where the folder should be")
+        val u = usage()
+        u.home(true)
+        u.error("a.owl")
+        pass(4_000)
+        assertFalse(u.save())
+        wall += 86_400_000L
+        tick += 1_000
+        u.error("b.owl")
+        pass(2_000)
+        assertFalse(u.save())
+        assertFalse(copy("2026-12-07").exists())
+        dir.delete()
+        assertTrue(u.save())
+        assertEquals(1L, read("2026-12-06").at("tiles", "a.owl", "errors"))
+        assertEquals(5_000L, read("2026-12-06").at("home", "ms"))
+        assertNull(read("2026-12-06").at("tiles", "b.owl"))
+        assertEquals(1L, read("2026-12-07").at("tiles", "b.owl", "errors"))
+        assertEquals(2_000L, read("2026-12-07").at("home", "ms"))
+        assertEquals(1L, read("2026-12-07").at("home", "shows"))
+    }
+
+    @Test fun onlyASaveTouchesTheDisk() {
+        dir.mkdirs()
+        file().writeText("""{"v": 1, "day": "2026-12-06", "home": {"shows": 2, "ms": 500}}""")
+        val before = file().lastModified()
+        val u = usage()
+        u.home(true)
+        u.tile("a.owl", true)
+        u.tap("a.owl") { u.act("a.owl", "run") }
+        u.error("a.owl")
+        u.page(2)
+        pass(1_000)
+        u.home(false)
+        assertEquals(listOf("2026-12-06.json"), dir.list()!!.toList())
+        assertEquals(before, file().lastModified())
+        assertFalse(out.exists())
+        u.save()
+        assertEquals("the earlier run's counts are added at the first save", 3L, read().at("home", "shows"))
+        assertEquals(1_500L, read().at("home", "ms"))
+    }
+
+    @Test fun aFileThatIsNotOneOfOursInSizeOrNumbersIsNotTaken() {
+        dir.mkdirs()
+        file().writeText("""{"v": 1, "day": "2026-12-06", "home": {"shows": 9, "ms": 9}}""" + " ".repeat(1_000_001))
+        usage().apply { error("a.owl") }.save()
+        assertEquals(0L, read().at("home", "shows"))
+
+        val pages = (1..500).joinToString(",") { """"$it": {"shows": 1, "ms": 1}""" }
+        val tiles = (1..500).joinToString(",") { """"t$it.owl": {"shows": 1, "ms": 1}""" }
+        file().writeText("""{"v": 1, "day": "2026-12-06", "home": {"shows": 3000000000, "ms": 1e30}, "pages": {$pages}, "tiles": {$tiles, "a/b.owl": {"shows": 1}, "${"n".repeat(81)}": {"shows": 1}}}""")
+        usage().apply { error("a.owl") }.save()
+        val d = read()
+        assertEquals(0L, d.at("home", "shows"))
+        assertEquals(0L, d.at("home", "ms"))
+        assertEquals(200, (d.at("pages") as Obj).fields.size)
+        val names = (d.at("tiles") as Obj).fields.keys
+        assertEquals(200, names.size)
+        assertTrue(names.none { '/' in it || it.length > 80 })
+    }
+
+    @Test fun whatNeverHappenedIsNotInAFile() {
+        val u = usage()
+        u.tile("never-on-home.owl", false)
+        u.tile("hidden.owl", true)
+        u.page(3)
+        u.error("a.owl")
+        u.save()
+        val d = read()
+        assertEquals(setOf("a.owl"), (d.at("tiles") as Obj).fields.keys)
+        assertEquals(emptySet<String>(), (d.at("pages") as Obj).fields.keys)
+    }
+
     @Test fun aRunningWidgetIsCountedByNameAndWhatItsActionsWereGivenStaysOut() {
         val program = Compiler.compile("widget \"x\" {\n  meta { owl: 18 }\n  Text { text: \"x\" }\n}\n")
         val acted = ArrayList<String>()
@@ -300,6 +472,7 @@ class OrmusUsageTest {
         inst.tapped { inst.act("url", listOf(Str("https://example.test/a-private-word"))) } // no counter yet: the handler still runs
         assertEquals(listOf("act"), acted)
         inst.use = u.of("x.owl")
+        u.home(true)
         inst.setShown(true)
         pass(3_000)
         inst.tapped { inst.act("url", listOf(Str("https://example.test/a-private-word"))) }
@@ -321,17 +494,34 @@ class OrmusUsageTest {
     }
 
     @Test fun theLauncherIsWiredToTheCountsAndASwitchTurnsThemOff() {
-        // A rebase onto a new upstream must keep each of these lines: without one, a count is silently absent.
+        // A rebase onto a new upstream must keep each of these lines: without one, a count is silently absent or wrong.
         val main = "src/main/kotlin/dev/omalauncher"
-        assertTrue(Ormus.USAGE_COUNTS)
-        assertOneLine("$main/widgets/WidgetEngine.kt", "val usage = if (Ormus.USAGE_COUNTS) dev.omalauncher.OrmusUsage(LauncherData.usageDir(context), BuildConfig.VERSION_CODE) else null")
-        assertOneLine("$main/widgets/WidgetEngine.kt", "inst.use = usage?.of(name)")
-        assertOneLine("$main/widgets/WidgetEngine.kt", "if (started == 1) usageShown(true)")
-        assertOneLine("$main/widgets/WidgetEngine.kt", "if (started == 0) usageShown(false)")
-        assertOneLine("$main/widgets/WidgetEngine.kt", "usage?.let { usage -> scope.launch { snapshotFlow { activePage }.collect(usage::page) } }")
-        assertOneLine("$main/widgets/render/Render.kt", "(p.env.host as? WidgetInstance)?.tapped { a.run(p.env, at) } ?: a.run(p.env, at)")
-        assertOneLine("$main/linux/Proot.kt", "\"\$GUEST_HOME/\${dev.omalauncher.OrmusUsage.GUEST_DIR}\" to LauncherData.usageDir(context),")
+        val engine = "$main/widgets/WidgetEngine.kt"
+        val render = "$main/widgets/render/Render.kt"
+        // The switch: with Ormus.USAGE_COUNTS false there is no counter, so every `usage?.` and `use?.` below does nothing.
+        assertOneLine(engine, "val usage = if (Ormus.USAGE_COUNTS) dev.omalauncher.OrmusUsage(LauncherData.usageDir(context), LauncherData.usageOutDir(context), BuildConfig.VERSION_CODE) else null")
+        assertOneLine(engine, "inst.use = usage?.of(name)")
+        assertOneLine(engine, "if (started == 1) usageShown(true)")
+        assertOneLine(engine, "if (started == 0) usageShown(false)")
+        assertOneLine(engine, "usage?.let { usage -> scope.launch { snapshotFlow { activePage }.collect(usage::page) } }")
+        // A widget that is removed leaves the tiles in view.
+        assertOneLine(engine, "usage?.tile(spec.file.name, false)")
+        assertOneLine(engine, "(previous.keys - instances.keys).forEach { usage?.tile(it, false) }")
+        // The save runs off the main thread: OrmusUsage.save is the only thing there that touches the disk.
+        assertOneLine(engine, "scope.launch(Dispatchers.IO) {")
+        // A tap, a long press and the end of a drag count once; each step of a drag does not; a key press counts once.
+        assertOneLine(render, "(p.env.host as? WidgetInstance)?.takeIf { counted }?.tapped { a.run(p.env, at) } ?: a.run(p.env, at)")
+        assertOneLine(render, "fire(a, dx, dy, change.position.x, change.position.y, counted = false)")
+        assertOneLine(render, "end?.let { fire(it, v.x, v.y) }")
+        assertOneLine(render, "(p.env.host as? WidgetInstance)?.tapped { run(0) } ?: run(0)")
+        assertEquals(1, File(render).readLines().count { "counted = false" in it })
+        // Linux sees the folder of copies, never the launcher's own.
+        assertOneLine("$main/linux/Proot.kt", "\"\$GUEST_HOME/\${dev.omalauncher.OrmusUsage.GUEST_DIR}\" to LauncherData.usageOutDir(context),")
+        assertEquals(0, File("$main/linux/Proot.kt").readLines().count { "usageDir(" in it })
+        assertOneLine("$main/storage/LauncherData.kt", "fun usageDir(context: Context) = File(context.filesDir, \"usage\")")
+        assertOneLine("$main/storage/LauncherData.kt", "fun usageOutDir(context: Context) = File(context.filesDir, \"usage-out\")")
         assertEquals(".config/omalauncher/usage", OrmusUsage.GUEST_DIR)
+        assertOneLine("$main/widgets/runtime/WidgetInstance.kt", "use?.act(\"send\")")
     }
 
     @Test fun theCountsUseNoNetworkAndNoAndroidBeyondTheClock() {

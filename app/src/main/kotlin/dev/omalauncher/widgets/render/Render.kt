@@ -969,10 +969,11 @@ private fun handlers(
     fun fire(
         a: Action,
         vararg v: Float,
+        counted: Boolean = true,
     ) {
         val at = v.map { Num((it / density).toDouble()) }
         // Omalauncher Ormus counts the tap by what its handler did (OrmusUsage); a host that is no running widget has no count.
-        (p.env.host as? WidgetInstance)?.tapped { a.run(p.env, at) } ?: a.run(p.env, at)
+        (p.env.host as? WidgetInstance)?.takeIf { counted }?.tapped { a.run(p.env, at) } ?: a.run(p.env, at)
     }
     // One detector for both, so a long press isn't also a tap. Not on a tile, where long-press is the home screen's.
     val tap = el.handlers["onTap"]
@@ -1026,7 +1027,8 @@ private fun handlers(
                     travelled += Offset(dx, dy)
                     lastMove = change.uptimeMillis
                     velocity.addPosition(change.uptimeMillis, travelled)
-                    fire(a, dx, dy, change.position.x, change.position.y)
+                    // Each step of a drag is no tap of its own (Omalauncher Ormus); its end, below, counts once.
+                    fire(a, dx, dy, change.position.x, change.position.y, counted = false)
                 }
                 // A cancelled drag (the node went, another gesture took over) ends at rest, so nothing reads it as a flick.
                 fun ended(cancelled: Boolean) {
@@ -1094,7 +1096,8 @@ private fun handlers(
                         val repeating =
                             press?.let { a ->
                                 fun run(n: Int) = a.run(p.env, listOf(Num((at.x / density).toDouble()), Num((at.y / density).toDouble()), Num(n.toDouble())))
-                                run(0)
+                                // Omalauncher Ormus counts the press once (OrmusUsage), not its repeats.
+                                (p.env.host as? WidgetInstance)?.tapped { run(0) } ?: run(0)
                                 if (p.now("repeats")?.truthy != true) return@let null
                                 scope.launch {
                                     delay(RepeatDelay)

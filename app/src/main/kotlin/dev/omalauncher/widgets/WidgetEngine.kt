@@ -224,7 +224,7 @@ class WidgetEngine(
     }
 
     /** Omalauncher Ormus: how home is used, in counts and never in values ([OrmusUsage]); null while [Ormus.USAGE_COUNTS] is off. */
-    val usage = if (Ormus.USAGE_COUNTS) dev.omalauncher.OrmusUsage(LauncherData.usageDir(context), BuildConfig.VERSION_CODE) else null
+    val usage = if (Ormus.USAGE_COUNTS) dev.omalauncher.OrmusUsage(LauncherData.usageDir(context), LauncherData.usageOutDir(context), BuildConfig.VERSION_CODE) else null
     private var usageSaves: Job? = null
 
     /** Home came into view or left it: counted, then saved every [USAGE_SAVE_MS] while it is in view and once as it leaves. */
@@ -594,6 +594,7 @@ class WidgetEngine(
         val trash = File(dir, ".removed").apply { mkdirs() }
         spec.file.renameTo(File(trash, spec.file.name))
         instances.remove(spec.file.name)?.stop()
+        usage?.tile(spec.file.name, false)
         if (openScreen == spec.file.name) openScreen = null
         shortcuts.removeOwl(spec)
         specs.remove(spec)
@@ -812,6 +813,8 @@ class WidgetEngine(
         if (openScreen?.let { instances[it]?.program?.screen } == null) openScreen = null
         // Stopped first: stopping saves persisted values, which forget() then deletes.
         previous.values.forEach { it.stop() }
+        // A widget that went is in view no more (OrmusUsage): its tile's last "out of view" may never come.
+        (previous.keys - instances.keys).forEach { usage?.tile(it, false) }
         // A file deleted outside the launcher (an agent, rm) frees its spot, so it doesn't come back on top of
         // whatever moved in. Only while running: an empty listing at startup must not wipe the layout.
         if (old.isNotEmpty() && files.isNotEmpty()) {

@@ -40,6 +40,9 @@ object LauncherData {
     /** Omalauncher Ormus: counts of how home is used, a file a day; see [dev.omalauncher.OrmusUsage]. The guest sees ~/.config/omalauncher/usage. */
     fun usageDir(context: Context) = File(context.filesDir, "usage")
 
+    /** The copies of the usage counts that Linux sees (OrmusUsage writes them and never reads them). */
+    fun usageOutDir(context: Context) = File(context.filesDir, "usage-out")
+
     /** Settings that belong to no one store: setup, gestures, the GPU, the home role. Keys carry their owner's prefix. */
     fun prefs(context: Context): SharedPreferences = context.getSharedPreferences("launcher", Context.MODE_PRIVATE)
 
