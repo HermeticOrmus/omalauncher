@@ -186,8 +186,9 @@ class OrmusUsage(
      * action in between is its own.
      *
      * [again]: the handler is the long press of a touch whose press was counted already (a key with a press and a long
-     * press, no tap, like the key bar's Hold). It adds no count: when it did more than buzz, it moves that touch's count
-     * from the press's kind to its own, so a held Hold that sent a key is "local", not "buzz".
+     * press, no tap, like the key bar's Hold). It adds no count: when the press only buzzed and the long press did more,
+     * it moves that touch's count from "buzz" to its own kind, so a held Hold that sent a key is "local". A press that
+     * did more keeps its kind.
      */
     fun tap(
         widget: String,
@@ -211,7 +212,7 @@ class OrmusUsage(
                         lastKind[name] = cur.day to kind
                     } else {
                         val before = lastKind[name]?.takeIf { it.first == cur.day }?.second
-                        if (before != null && before != kind && kind != "buzz" && (tile.taps[before] ?: 0) > 0) {
+                        if (before == "buzz" && kind != "buzz" && (tile.taps[before] ?: 0) > 0) {
                             tile.taps[before] = tile.taps.getValue(before) - 1
                             count(tile.taps, kind)
                             lastKind[name] = cur.day to kind

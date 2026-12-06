@@ -170,8 +170,12 @@ class OrmusUsageTest {
         u.save()
         val taps = (read().at("tiles", "k.owl", "taps") as Obj).fields.mapValues { (it.value as Num).v.toInt() }
         assertEquals(mapOf("local" to 1, "buzz" to 2), taps)
-        assertEquals(1L, read().at("tiles", "s.owl", "taps", "send"))
+        u.tap("s.owl") { u.act("s.owl", "run") } // a press that sent
+        u.tap("s.owl", again = true) { u.act("s.owl", "pressKey") } // and a long press that did something else
+        u.save()
+        assertEquals("a press that did more keeps its kind", 2L, read().at("tiles", "s.owl", "taps", "send"))
         assertNull(read().at("tiles", "s.owl", "taps", "buzz"))
+        assertNull(read().at("tiles", "s.owl", "taps", "local"))
         assertNull(read().at("tiles", "j.owl", "taps", "send"))
         assertEquals(1L, read().at("tiles", "j.owl", "acts", "run")) // its actions still count by name
     }
