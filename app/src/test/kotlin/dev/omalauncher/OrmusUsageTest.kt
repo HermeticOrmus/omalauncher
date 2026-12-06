@@ -165,9 +165,13 @@ class OrmusUsageTest {
         u.tap("k.owl") { u.act("k.owl", "haptic") }
         u.tap("k.owl", again = true) { u.act("k.owl", "haptic") } // a long press that also only buzzed
         u.tap("j.owl", again = true) { u.act("j.owl", "run") } // no counted press before it: no count
+        u.tap("s.owl") { u.act("s.owl", "run") } // a press that sent
+        u.tap("s.owl", again = true) { u.act("s.owl", "haptic") } // and a long press that only buzzed: still a send
         u.save()
         val taps = (read().at("tiles", "k.owl", "taps") as Obj).fields.mapValues { (it.value as Num).v.toInt() }
         assertEquals(mapOf("local" to 1, "buzz" to 2), taps)
+        assertEquals(1L, read().at("tiles", "s.owl", "taps", "send"))
+        assertNull(read().at("tiles", "s.owl", "taps", "buzz"))
         assertNull(read().at("tiles", "j.owl", "taps", "send"))
         assertEquals(1L, read().at("tiles", "j.owl", "acts", "run")) // its actions still count by name
     }
