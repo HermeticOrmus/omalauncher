@@ -125,6 +125,9 @@ class OrmusUsage(
     private var tapOf: String? = null
     private val tapActs = mutableSetOf<String>()
 
+    /** Each tile's last counted tap kind, with its day: what a long press after a counted press takes over. */
+    private val lastKind = mutableMapOf<String, Pair<String, String>>()
+
     /** Home came into view, or went out of it; then no page and no tile is counted either. */
     fun home(shown: Boolean) {
         synchronized(lock) {
@@ -181,9 +184,14 @@ class OrmusUsage(
      * Runs the handler of a tap, a long press, a key press or the end of a drag of [widget], and counts it once by the
      * actions the handler ran, as one of [TAPS]. A handler runs to its end on the thread that calls this, so every
      * action in between is its own.
+     *
+     * [again]: the handler is the long press of a touch whose press was counted already (a key with a press and a long
+     * press, no tap, like the key bar's Hold). It adds no count: when it did more than buzz, it moves that touch's count
+     * from the press's kind to its own, so a held Hold that sent a key is "local", not "buzz".
      */
     fun tap(
         widget: String,
+        again: Boolean = false,
         handler: () -> Unit,
     ) {
         val name = name(widget)
@@ -196,7 +204,20 @@ class OrmusUsage(
         } finally {
             synchronized(lock) {
                 roll()
-                cur.tile(name)?.let { count(it.taps, tapKind(tapActs)) }
+                val kind = tapKind(tapActs)
+                cur.tile(name)?.let { tile ->
+                    if (!again) {
+                        count(tile.taps, kind)
+                        lastKind[name] = cur.day to kind
+                    } else {
+                        val before = lastKind[name]?.takeIf { it.first == cur.day }?.second
+                        if (before != null && before != kind && kind != "buzz" && (tile.taps[before] ?: 0) > 0) {
+                            tile.taps[before] = tile.taps.getValue(before) - 1
+                            count(tile.taps, kind)
+                            lastKind[name] = cur.day to kind
+                        }
+                    }
+                }
                 tapOf = null
                 tapActs.clear()
             }
@@ -272,7 +293,9 @@ class OrmusUsage(
     ) {
         fun shown(shown: Boolean) = tile(widget, shown)
 
-        fun tap(handler: () -> Unit) = tap(widget, handler)
+        fun tap(handler: () -> Unit) = tap(widget, false, handler)
+
+        fun tapAgain(handler: () -> Unit) = tap(widget, true, handler)
 
         fun act(name: String) = act(widget, name)
 

@@ -153,6 +153,25 @@ class OrmusUsageTest {
         assertEquals(9, taps.values.sum())
     }
 
+    @Test fun aLongPressAfterACountedPressTakesOverTheTouchsKindNotASecondCount() {
+        // The key bar's Hold: its press only buzzes, its long press sends a key.
+        val u = usage()
+        u.tap("k.owl") { u.act("k.owl", "haptic") }
+        u.tap("k.owl", again = true) {
+            u.act("k.owl", "haptic")
+            u.act("k.owl", "pressKey")
+        }
+        u.tap("k.owl") { u.act("k.owl", "haptic") } // a short touch: it only buzzed
+        u.tap("k.owl") { u.act("k.owl", "haptic") }
+        u.tap("k.owl", again = true) { u.act("k.owl", "haptic") } // a long press that also only buzzed
+        u.tap("j.owl", again = true) { u.act("j.owl", "run") } // no counted press before it: no count
+        u.save()
+        val taps = (read().at("tiles", "k.owl", "taps") as Obj).fields.mapValues { (it.value as Num).v.toInt() }
+        assertEquals(mapOf("local" to 1, "buzz" to 2), taps)
+        assertNull(read().at("tiles", "j.owl", "taps", "send"))
+        assertEquals(1L, read().at("tiles", "j.owl", "acts", "run")) // its actions still count by name
+    }
+
     @Test fun anActionOutsideATapIsNoTapAndAnotherWidgetsActionIsNotThisTaps() {
         val u = usage()
         u.act("t.owl", "run") // from a trigger
@@ -572,12 +591,14 @@ class OrmusUsageTest {
         // The save runs off the main thread: OrmusUsage.save is the only thing there that touches the disk.
         assertOneLine(engine, "scope.launch(Dispatchers.IO) {")
         // A tap, a long press and the end of a drag count once; each step of a drag does not; a key press counts once.
-        assertOneLine(render, "(p.env.host as? WidgetInstance)?.takeIf { counted }?.tapped { a.run(p.env, at) } ?: a.run(p.env, at)")
+        assertOneLine(render, "host != null && counted -> host.tapped { a.run(p.env, at) }")
+        assertOneLine(render, "host != null && again -> host.tappedAgain { a.run(p.env, at) }")
         assertOneLine(render, "fire(a, dx, dy, change.position.x, change.position.y, counted = false)")
         assertOneLine(render, "end?.let { fire(it, v.x, v.y) }")
         // One touch is one count: a key's press counts only where its tap and long press do not (pressCounts).
         assertOneLine(render, "(p.env.host as? WidgetInstance)?.takeIf { dev.omalauncher.OrmusUsage.pressCounts(tap != null) }?.tapped { run(0) } ?: run(0)")
-        assertOneLine(render, "fire(a, o.x, o.y, counted = dev.omalauncher.OrmusUsage.longPressCounts(el.handlers[\"onPress\"] != null, tap != null))")
+        assertOneLine(render, "val alone = dev.omalauncher.OrmusUsage.longPressCounts(el.handlers[\"onPress\"] != null, tap != null)")
+        assertOneLine(render, "fire(a, o.x, o.y, counted = alone, again = !alone)")
         assertOneLine(render, "(p.env.host as? WidgetInstance)?.tapped { run(0) } ?: run(0)")
         assertOneLine(render, "if (tap == null && long == null) m = m.then(keyPressed(p, press, release))")
         assertEquals(1, File(render).readLines().count { "counted = false" in it })

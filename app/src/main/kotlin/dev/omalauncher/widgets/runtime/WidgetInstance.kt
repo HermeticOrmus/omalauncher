@@ -304,6 +304,9 @@ class WidgetInstance(
     /** Runs the [handler] of a tap, a long press, a key press or the end of a drag; it is counted once, by what the handler did. */
     fun tapped(handler: () -> Unit) = use?.tap(handler) ?: handler()
 
+    /** Runs the long press of a touch whose press was counted: no second count; see [dev.omalauncher.OrmusUsage.tap]. */
+    fun tappedAgain(handler: () -> Unit) = use?.tapAgain(handler) ?: handler()
+
     /** Slots of `state ... persist` and `history(...) persist`. */
     private val persisted = PersistedValues.slots(program)
 

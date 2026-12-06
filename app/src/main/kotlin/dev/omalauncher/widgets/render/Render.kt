@@ -970,10 +970,17 @@ private fun handlers(
         a: Action,
         vararg v: Float,
         counted: Boolean = true,
+        again: Boolean = false,
     ) {
         val at = v.map { Num((it / density).toDouble()) }
-        // Omalauncher Ormus counts the tap by what its handler did (OrmusUsage); a host that is no running widget has no count.
-        (p.env.host as? WidgetInstance)?.takeIf { counted }?.tapped { a.run(p.env, at) } ?: a.run(p.env, at)
+        // Omalauncher Ormus counts the tap by what its handler did (OrmusUsage); a host that is no running widget has no
+        // count. [again]: the long press of a touch its press counted (OrmusUsage.tap).
+        val host = p.env.host as? WidgetInstance
+        when {
+            host != null && counted -> host.tapped { a.run(p.env, at) }
+            host != null && again -> host.tappedAgain { a.run(p.env, at) }
+            else -> a.run(p.env, at)
+        }
     }
     // One detector for both, so a long press isn't also a tap. Not on a tile, where long-press is the home screen's.
     val tap = el.handlers["onTap"]
@@ -996,7 +1003,8 @@ private fun handlers(
                                 claim?.claim()
                                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                 // Omalauncher Ormus: one touch is one count (OrmusUsage.longPressCounts).
-                                fire(a, o.x, o.y, counted = dev.omalauncher.OrmusUsage.longPressCounts(el.handlers["onPress"] != null, tap != null))
+                                val alone = dev.omalauncher.OrmusUsage.longPressCounts(el.handlers["onPress"] != null, tap != null)
+                                fire(a, o.x, o.y, counted = alone, again = !alone)
                             }
                         },
                     onTap = tap?.let { a -> { o -> fire(a, o.x, o.y) } },
