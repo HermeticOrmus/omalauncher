@@ -814,7 +814,7 @@ class WidgetEngine(
         // Stopped first: stopping saves persisted values, which forget() then deletes.
         previous.values.forEach { it.stop() }
         // A widget that went is in view no more (OrmusUsage): its tile's last "out of view" may never come.
-        (previous.keys - instances.keys).forEach { usage?.tile(it, false) }
+        previous.keys.forEach { usage?.tile(it, false) }
         // A file deleted outside the launcher (an agent, rm) frees its spot, so it doesn't come back on top of
         // whatever moved in. Only while running: an empty listing at startup must not wipe the layout.
         if (old.isNotEmpty() && files.isNotEmpty()) {

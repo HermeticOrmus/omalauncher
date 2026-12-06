@@ -11,13 +11,14 @@ What this fork adds to the release below it; none of it is in the Play build.
 - Usage counts (Ormus, 2026-12-06: "I want to upgrade the system every night based on how am I using it"; what may be
   recorded, his pick: "Phone events, no words"). The launcher keeps one file a day: how often and how long home, each
   home page and each widget's tile were in view (a tile only while home is), each tile's taps by what they did (send,
-  open, speech, screen, buzz, local; a long press, a key press and the end of a drag count as one each, the steps of a
-  drag do not), the actions it ran by name and its errors as a number. A file holds numbers, widget file names, page
+  open, speech, screen, buzz, local; one touch is one count: a tap, a long press, the end of a drag, or a key's press
+  where the key has no tap and no long press of its own; the steps of a drag and a key's repeats do not count), the
+  actions it ran by name and its errors as a number. A file holds numbers, widget file names, page
   numbers and those fixed words: never a value a widget showed, got or sent, never an app's name, never a key. The
   launcher's own files are in a folder nothing else reaches; Linux sees a copy of each as
   `~/.config/omalauncher/usage/<day>.json`, which the launcher writes and never reads. It sends the files nowhere and
   asks for no new permission; sg reads the copies over ssh for its nightly report. The newest 35 days stay. Only the
-  save, off the main thread, touches the disk. `Ormus.USAGE_COUNTS = false` turns every count off (`OrmusUsage.kt`,
+  save, off the main thread, touches the disk. `Ormus.USAGE_COUNTS = false` turns every count off, and the folder for Linux with it (`OrmusUsage.kt`,
   `OrmusUsageTest`). Not counted: the time a panel is in view over another app; home's time goes on while the drawer or
   a panel lies over it.
 - A to-do tile (`34-todo.owl`, Ormus, 2026-12-05: "stored somewhere and make sure that I do it") for the to-dos kept

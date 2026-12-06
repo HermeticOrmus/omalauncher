@@ -69,12 +69,13 @@ class Proot(
 
     /** Launcher data the guest sees in its home, kept outside the rootfs; see [LauncherData]. */
     private val dataBinds =
-        listOf(
+        listOfNotNull(
             "$GUEST_HOME/.local/share/omarchy" to LauncherData.omarchyDir(context),
             "$GUEST_HOME/.config/omalauncher/widgets" to LauncherData.widgetsDir(context),
             "$GUEST_HOME/.config/omalauncher/style" to LauncherData.styleDir(context),
             "$GUEST_HOME/.config/omalauncher/home" to LauncherData.homeDir(context),
-            "$GUEST_HOME/${dev.omalauncher.OrmusUsage.GUEST_DIR}" to LauncherData.usageOutDir(context),
+            // Omalauncher Ormus: the copies of the usage counts, and no folder at all with the counts off.
+            ("$GUEST_HOME/${dev.omalauncher.OrmusUsage.GUEST_DIR}" to LauncherData.usageOutDir(context)).takeIf { dev.omalauncher.Ormus.USAGE_COUNTS },
             "$GUEST_HOME/.config/omarchy/themes" to LauncherData.userThemesDir(context),
             "$GUEST_HOME/.config/omarchy/backgrounds" to LauncherData.userBackgroundsDir(context),
         )

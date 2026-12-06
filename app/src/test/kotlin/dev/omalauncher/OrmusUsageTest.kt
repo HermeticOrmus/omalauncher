@@ -459,6 +459,50 @@ class OrmusUsageTest {
         assertEquals(emptySet<String>(), (d.at("pages") as Obj).fields.keys)
     }
 
+    @Test fun oneTouchOnAKeyIsOneCount() {
+        // The mic key of the key bar buzzes on press and speaks on tap: its tap is the count, not its press too.
+        assertTrue(OrmusUsage.pressCounts(hasTap = false, hasLongPress = false))
+        assertFalse(OrmusUsage.pressCounts(hasTap = true, hasLongPress = false))
+        assertFalse(OrmusUsage.pressCounts(hasTap = false, hasLongPress = true))
+        assertFalse(OrmusUsage.pressCounts(hasTap = true, hasLongPress = true))
+    }
+
+    @Test fun aFileOfTheLaunchersOwnThatCannotBeReadIsNotWrittenOverAtOnce() {
+        dir.mkdirs()
+        file().mkdirs() // a folder where the file is: it is there, and reading it fails
+        val u = usage()
+        u.error("a.owl")
+        assertFalse(u.save())
+        assertFalse(u.save())
+        file().delete()
+        file().writeText("""{"v": 1, "day": "2026-12-06", "home": {"shows": 2, "ms": 500}}""")
+        assertTrue(u.save())
+        assertEquals("the earlier counts are still there", 2L, read().at("home", "shows"))
+        assertEquals(1L, read().at("tiles", "a.owl", "errors"))
+    }
+
+    @Test fun aTempFileThatCouldNotBeWrittenIsNotLeftBehind() {
+        dir.mkdirs()
+        File(dir, "2026-12-06.tmp").mkdirs() // a folder where the temp file goes: the write fails
+        val u = usage()
+        u.error("a.owl")
+        assertFalse(u.save())
+        assertFalse(dir.list()!!.any { it.endsWith(".tmp") })
+        assertTrue(u.save())
+        assertEquals(1L, read().at("tiles", "a.owl", "errors"))
+    }
+
+    @Test fun aFolderForLinuxThatIsALinkGetsNothing() {
+        val elsewhere = File(root, "elsewhere").apply { mkdirs() }
+        (1..OrmusUsage.KEEP + 3).forEach { File(elsewhere, "2025-01-%02d.json".format(it)).writeText("{}") }
+        Files.createSymbolicLink(out.toPath(), elsewhere.toPath())
+        val u = usage()
+        u.error("a.owl")
+        assertTrue(u.save())
+        assertEquals(1L, (Json.parse(file().readText()) as Obj).at("tiles", "a.owl", "errors"))
+        assertEquals("nothing put there, nothing removed there", OrmusUsage.KEEP + 3, elsewhere.list()!!.size)
+    }
+
     @Test fun aRunningWidgetIsCountedByNameAndWhatItsActionsWereGivenStaysOut() {
         val program = Compiler.compile("widget \"x\" {\n  meta { owl: 18 }\n  Text { text: \"x\" }\n}\n")
         val acted = ArrayList<String>()
@@ -506,17 +550,20 @@ class OrmusUsageTest {
         assertOneLine(engine, "usage?.let { usage -> scope.launch { snapshotFlow { activePage }.collect(usage::page) } }")
         // A widget that is removed leaves the tiles in view.
         assertOneLine(engine, "usage?.tile(spec.file.name, false)")
-        assertOneLine(engine, "(previous.keys - instances.keys).forEach { usage?.tile(it, false) }")
+        assertOneLine(engine, "previous.keys.forEach { usage?.tile(it, false) }")
         // The save runs off the main thread: OrmusUsage.save is the only thing there that touches the disk.
         assertOneLine(engine, "scope.launch(Dispatchers.IO) {")
         // A tap, a long press and the end of a drag count once; each step of a drag does not; a key press counts once.
         assertOneLine(render, "(p.env.host as? WidgetInstance)?.takeIf { counted }?.tapped { a.run(p.env, at) } ?: a.run(p.env, at)")
         assertOneLine(render, "fire(a, dx, dy, change.position.x, change.position.y, counted = false)")
         assertOneLine(render, "end?.let { fire(it, v.x, v.y) }")
+        // One touch is one count: a key's press counts only where its tap and long press do not (pressCounts).
+        assertOneLine(render, "(p.env.host as? WidgetInstance)?.takeIf { dev.omalauncher.OrmusUsage.pressCounts(tap != null, long != null) }?.tapped { run(0) } ?: run(0)")
         assertOneLine(render, "(p.env.host as? WidgetInstance)?.tapped { run(0) } ?: run(0)")
+        assertOneLine(render, "if (tap == null && long == null) m = m.then(keyPressed(p, press, release))")
         assertEquals(1, File(render).readLines().count { "counted = false" in it })
         // Linux sees the folder of copies, never the launcher's own.
-        assertOneLine("$main/linux/Proot.kt", "\"\$GUEST_HOME/\${dev.omalauncher.OrmusUsage.GUEST_DIR}\" to LauncherData.usageOutDir(context),")
+        assertOneLine("$main/linux/Proot.kt", "(\"\$GUEST_HOME/\${dev.omalauncher.OrmusUsage.GUEST_DIR}\" to LauncherData.usageOutDir(context)).takeIf { dev.omalauncher.Ormus.USAGE_COUNTS },")
         assertEquals(0, File("$main/linux/Proot.kt").readLines().count { "usageDir(" in it })
         assertOneLine("$main/storage/LauncherData.kt", "fun usageDir(context: Context) = File(context.filesDir, \"usage\")")
         assertOneLine("$main/storage/LauncherData.kt", "fun usageOutDir(context: Context) = File(context.filesDir, \"usage-out\")")
@@ -535,6 +582,7 @@ class OrmusUsageTest {
                 "dev.omalauncher.widgets.lang.Str",
                 "dev.omalauncher.widgets.lang.Value",
                 "java.io.File",
+                "java.nio.file.Files",
                 "java.time.Instant",
                 "java.time.ZoneId",
             ),

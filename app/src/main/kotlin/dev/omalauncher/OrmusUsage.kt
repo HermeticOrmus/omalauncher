@@ -7,6 +7,7 @@ import dev.omalauncher.widgets.lang.Obj
 import dev.omalauncher.widgets.lang.Str
 import dev.omalauncher.widgets.lang.Value
 import java.io.File
+import java.nio.file.Files
 import java.time.Instant
 import java.time.ZoneId
 
@@ -32,8 +33,9 @@ import java.time.ZoneId
  *
  * Times are measured on [ticks] (time since boot, sleep counted) and added up to milliseconds. What is still in view is
  * added up to the moment of each [save], so a launcher that is killed loses at most the counts since the last one.
- * After midnight the counts start again in the new day's file; what is in view over midnight is cut there. A clock that
- * goes back to a day goes on with that day's file.
+ * After midnight the counts start again in the new day's file. What is in view over midnight is cut at the first count
+ * or save after it, so the old day can get up to a minute of the new one. A clock that goes back to a day goes on
+ * with that day's file.
  *
  * The count functions only change numbers in memory. [save] alone touches the disk; call it off the main thread.
  */
@@ -85,6 +87,7 @@ class OrmusUsage(
 
         /** Whether the launcher's own file of this day, if there is one, is added in already. */
         var merged = false
+        var readTries = 0
 
         fun page(number: Int): Seen? = pages[number] ?: if (pages.size < PAGES_MAX) Seen().also { pages[number] = it } else null
 
@@ -234,15 +237,16 @@ class OrmusUsage(
         synchronized(io) {
             // Days that ended first, oldest first: while one of them waits, today's file waits too, so a day's file
             // always gets its counts in the order they were made.
+            lateinit var today: Day
             while (true) {
-                val old = synchronized(lock) { roll().let { ended.firstOrNull() } } ?: break
-                if (!old.merged) merge(old)
+                // Today is taken in the same breath that finds no ended day: a day that ends after this is seen below.
+                val old = synchronized(lock) { roll().let { ended.firstOrNull().also { if (it == null) today = cur } } } ?: break
+                if (!merge(old)) return false
                 val text = synchronized(lock) { json(old) }
                 if (!write(old.day, text)) return false
                 synchronized(lock) { ended.remove(old) }
             }
-            val today = synchronized(lock) { cur }
-            if (!today.merged) merge(today)
+            if (!merge(today)) return false
             val text =
                 synchronized(lock) {
                     roll()
@@ -258,7 +262,7 @@ class OrmusUsage(
                 return false
             }
             prune(dir)
-            prune(out)
+            if (!linked(out)) prune(out)
             true
         }
 
@@ -349,14 +353,22 @@ class OrmusUsage(
 
     private fun today(): String = Instant.ofEpochMilli(now()).atZone(zone()).toLocalDate().toString()
 
-    /** Adds the launcher's own file of [day]'s date, as an earlier run left it, to [day]'s counts: once. */
-    private fun merge(day: Day) {
-        val kept = read(day.day)
+    /**
+     * Adds the launcher's own file of [day]'s date, as an earlier run left it, to [day]'s counts: once. False when the
+     * file is there and could not be read: then nothing is written over it, and the next save tries again, [READ_TRIES]
+     * times at most (after that the day's counts in memory are worth more than a file nobody can read).
+     */
+    private fun merge(day: Day): Boolean {
+        if (synchronized(lock) { day.merged }) return true
+        val file = File(dir, "${day.day}.json")
+        val text = if (file.exists() && file.length() <= FILE_MAX) runCatching { file.readText() }.getOrNull() else ""
         synchronized(lock) {
-            if (day.merged) return
-            kept?.let(day::add)
+            if (day.merged) return true
+            if (text == null && ++day.readTries < READ_TRIES) return false
+            text?.let { read(day.day, it) }?.let(day::add)
             day.merged = true
         }
+        return true
     }
 
     /**
@@ -373,13 +385,15 @@ class OrmusUsage(
                 target.parentFile?.mkdirs()
                 dir.mkdirs()
                 val tmp = File(dir, "$day.tmp")
-                tmp.writeText(text)
-                val moved = tmp.renameTo(target)
-                if (!moved) tmp.delete()
-                moved
+                try {
+                    tmp.writeText(text)
+                    tmp.renameTo(target)
+                } finally {
+                    tmp.delete() // gone already after a rename; left over after a write that failed
+                }
             }.getOrDefault(false)
         if (!put(File(dir, "$day.json"))) return false
-        put(File(out, "$day.json"))
+        if (!linked(out)) put(File(out, "$day.json"))
         return true
     }
 
@@ -411,12 +425,14 @@ class OrmusUsage(
     }
 
     /**
-     * The launcher's own file of [day], as an earlier run left it (an update, a crash, a clock set back); null when
-     * there is none, or it is of another shape, version or day, or too big to be one of ours.
+     * The counts in [text], the launcher's own file of [day] as an earlier run left it (an update, a crash, a clock set
+     * back); null when it is of another shape, version or day.
      */
-    private fun read(day: String): Day? {
-        val file = File(dir, "$day.json")
-        val read = runCatching { file.takeIf { it.length() <= FILE_MAX }?.let { Json.parse(it.readText()) } as? Obj }.getOrNull() ?: return null
+    private fun read(
+        day: String,
+        text: String,
+    ): Day? {
+        val read = runCatching { Json.parse(text) as? Obj }.getOrNull() ?: return null
         if (read.int("v") != VERSION || (read.fields["day"] as? Str)?.v != day) return null
         val kept = Day(day)
         (read.fields["home"] as? Obj)?.let { kept.home.take(it) }
@@ -453,6 +469,9 @@ class OrmusUsage(
         return o.fields.keys.filter { it in words }.mapNotNull { k -> o.int(k)?.let { k to it } }.toMap()
     }
 
+    /** [folder] itself is a link: then nothing is put into it or removed from it, wherever it points. */
+    private fun linked(folder: File) = Files.isSymbolicLink(folder.toPath())
+
     /** Keeps the newest [KEEP] day files of [folder]; any other file there is not touched. */
     private fun prune(folder: File) {
         val days = folder.list().orEmpty().filter { DAY_FILE.matches(it) }.sorted()
@@ -473,6 +492,7 @@ class OrmusUsage(
         private const val PAGES_MAX = 200
         private const val ENDED_MAX = 7
         private const val FILE_MAX = 1_000_000L
+        private const val READ_TRIES = 3
 
         /** More milliseconds than a file can honestly hold (about 30 years); a bigger number is not one of ours. */
         private const val MS_MAX = 1e12
@@ -499,6 +519,15 @@ class OrmusUsage(
 
         /** What a tap did: the first of these that fits. "buzz" is a tap that only buzzed: a key that waits, or a refusal. */
         val TAPS: Set<String> = linkedSetOf("send", "open", "speech", "screen", "buzz", "local")
+
+        /**
+         * Whether a key's press is counted as the tap: only where the same key has no tap and no long press, which are
+         * counted themselves. One touch is one count.
+         */
+        fun pressCounts(
+            hasTap: Boolean,
+            hasLongPress: Boolean,
+        ) = !hasTap && !hasLongPress
 
         /** One of [TAPS] for a tap whose handler ran the actions [acts] ([ACTS] words or [OTHER]). */
         fun tapKind(acts: Set<String>): String =

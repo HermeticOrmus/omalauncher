@@ -1096,8 +1096,9 @@ private fun handlers(
                         val repeating =
                             press?.let { a ->
                                 fun run(n: Int) = a.run(p.env, listOf(Num((at.x / density).toDouble()), Num((at.y / density).toDouble()), Num(n.toDouble())))
-                                // Omalauncher Ormus counts the press once (OrmusUsage), not its repeats.
-                                (p.env.host as? WidgetInstance)?.tapped { run(0) } ?: run(0)
+                                // Omalauncher Ormus counts the press once (OrmusUsage): not its repeats, and not on a key
+                                // whose tap or long press is counted already, so one touch is one count.
+                                (p.env.host as? WidgetInstance)?.takeIf { dev.omalauncher.OrmusUsage.pressCounts(tap != null, long != null) }?.tapped { run(0) } ?: run(0)
                                 if (p.now("repeats")?.truthy != true) return@let null
                                 scope.launch {
                                     delay(RepeatDelay)
@@ -1174,7 +1175,8 @@ private fun keyPressed(
                     val n = e.nativeKeyEvent.repeatCount
                     if (n == 0) {
                         held[1] = true
-                        run(0)
+                        // Counted as the touch on this key is (Omalauncher Ormus): a key with a tap gets no keyPressed.
+                        (p.env.host as? WidgetInstance)?.tapped { run(0) } ?: run(0)
                     } else if (held[1] && p.now("repeats")?.truthy == true) {
                         run(n)
                     }
