@@ -66,7 +66,7 @@ class OrmusCommsLevelTest {
         val program = program()
         val t = TileHost(program, feed(people))
         val lines = t.lines(program.screen!!)
-        assertTrue("the card of the locked chat: $lines", "private" in lines)
+        assertTrue("the card of the locked chat says it is locked: $lines", "private · locked" in lines)
         assertFalse("no reply key: $lines", "ok" in lines)
         val opened = t.tap(program.screen!!, "open in WhatsApp")
         assertFalse("no link and no chat id: $opened", opened.any { it.startsWith("url") || "jid" in it || "Conversation" in it })

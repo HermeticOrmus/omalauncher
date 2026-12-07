@@ -755,7 +755,7 @@ widget "comms-ormus" {
             Text { text: folded ? brief : where; fontSize: 12; color: muted; weight: 1; maxLines: 1 }
             Text { text: len(cards) > 1 ? "${at + 1} of ${len(cards)}" : ""; fontSize: 12; color: muted; maxLines: 1 }
           }
-          Text { text: c.name; fontSize: 17; bold: true; maxLines: 1 }
+          Text { text: (c.locked ?? false) ? "${c.name} · locked" : c.name; fontSize: 17; bold: true; maxLines: 1 }
           // On the screen, the messages before their last one (the feed's `context`, oldest first): his in the quiet
           // color, theirs as they are, so their last line below reads as the newest.
           if !compact {
