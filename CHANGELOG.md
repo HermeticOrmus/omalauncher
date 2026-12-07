@@ -8,6 +8,10 @@ Dates are when the build was uploaded to Play.
 
 What this fork adds to the release below it; none of it is in the Play build.
 
+- The Imagine face (Ormus, 2026-12-07, PR 8 of the Imagine plan): a page left of page 1 with one checked term
+  large. A tap on the term shows its meaning and what to ask; "next" gives the next term; a tap on the header opens
+  the whole list. It reads sg's imagine feed; with the feed down it says so in one line. Nothing on it takes a
+  sideways drag, so a swipe turns the page.
 - A privacy level per person (Ormus, 2026-12-07, slice 3 of the Voyager study). A person he sets Local Only in sg's
   people file shows as "private" with the word "locked": how many chats and mails wait, and how long, never a name,
   a word or a link. A locked chat has no reply keys and opens only WhatsApp itself. An Encrypted person shows as
