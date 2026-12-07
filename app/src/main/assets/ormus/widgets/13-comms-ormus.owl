@@ -199,8 +199,10 @@ widget "comms-ormus" {
   let boards = data != null ? data.boards.filter(b => only == "" || b.name == only) : []
   // sg is down or the phone is off the tailnet: say how old the list is instead of passing it off as live.
   let stale = data != null && now != null && data.generated != null && now - data.generated > 180
-  // A broken people file (`people`) is the tile of every board's to say: a board's tile has no people view.
-  let failed = data != null ? keys(data.errors ?? {}).filter(k => only == "" || k != "people") : []
+  // sg's errors, and the people view's own (`view_errors`, a broken people file): only the tile of every board shows
+  // that view, so only it says them.
+  let viewErrors = data != null && only == "" ? (data.view_errors ?? {}) : {}
+  let failed = data != null ? flatten([keys(data.errors ?? {}), keys(viewErrors)]) : []
 
   // Every project's chat with where it lives, then the chats with no project (they wait on him by definition). A
   // chat with no project belongs to no workboard: only the tile of every workboard shows them.
@@ -984,7 +986,7 @@ widget "comms-ormus" {
           }
         }
         for k in failed {
-          Text { text: "${k}: ${data.errors[k]}"; fontSize: 13; color: red }
+          Text { text: "${k}: ${get(data.errors ?? {}, k, null) ?? get(viewErrors, k, "")}"; fontSize: 13; color: red }
         }
       }
     }

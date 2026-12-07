@@ -40,8 +40,10 @@ class OrmusCommsPeopleTest {
         chats: String = "$ana1, $ben",
         unsorted: String = "[]",
         errors: String = "{}",
+        viewErrors: String = "{}",
     ) = Json.parse(
-        """{"ok": true, "code": 200, "out": {"generated": 1794166000, "machines": {"sg": "ok"}, "errors": $errors, "needs": 0,
+        """{"ok": true, "code": 200, "out": {"generated": 1794166000, "machines": {"sg": "ok"}, "errors": $errors,
+            "view_errors": $viewErrors, "needs": 0,
             "agents": {"blocked": 0, "working": 0, "done": 0, "idle": 0}, "waiting": 1, "unsorted": $unsorted,
             "links": {}, "hosts": {}, "game": {"today": 0, "into": 0, "need": 3, "level": 1, "streak": 0}, "moves": [],
             "boards": [{"name": "raven", "agents": {"blocked": 0, "working": 0, "done": 0, "idle": 0}, "waiting": 1,
@@ -105,8 +107,19 @@ class OrmusCommsPeopleTest {
         assertFalse("by person the no-project list steps aside: $byPerson", "WAITS ON YOU, NO PROJECT" in byPerson)
         val label = byPerson.indexOf("WAITS ON YOU, NO PERSON")
         assertTrue("a waiting chat that is no one's still shows: $byPerson", label >= 0 && "Zed: ping" in byPerson.drop(label))
-        assertTrue("a waiting group of a project too, with its project: $byPerson", "Team: who goes?" in byPerson.drop(label) && "portals" in byPerson.drop(label))
+        val teamAt = byPerson.indexOf("Team: who goes?")
+        assertTrue("a waiting group of a project too, with its project beside it: $byPerson", teamAt > label && byPerson[teamAt + 1] == "portals")
         assertFalse("a person's own waiting chat is not shown twice: $byPerson", "Anita: can you look?" in byPerson.drop(label))
+    }
+
+    @Test fun aQuietChatThatIsNoOnesIsNotListedByPerson() {
+        val quiet = row("Old group", "ffffffffffff", "done", false, "https://chat.example/old", group = true)
+        val program = program()
+        val t = TileHost(program, feed(people, chats = "$ana1, $ben, $quiet"))
+        t.set("byPerson", Bool(true))
+        val lines = t.lines(program.screen!!)
+        assertFalse("only chats that wait on him are listed with no person: $lines", lines.any { it.startsWith("Old group") })
+        assertFalse("and with none waiting there is no such list: $lines", "WAITS ON YOU, NO PERSON" in lines)
     }
 
     @Test fun withNoPeopleInTheFeedThereIsNoSwitchAndTheBoardsShow() {
@@ -131,16 +144,21 @@ class OrmusCommsPeopleTest {
         assertFalse(lines.toString(), "Ana Ruiz" in lines)
     }
 
-    @Test fun aBrokenPeopleFileTurnsOnlyTheTileOfEveryBoardRed() {
-        val errors = """{"people": "people file not readable"}"""
+    @Test fun aBrokenPeopleFileIsSaidOnlyByTheTileOfEveryBoard() {
+        val viewErrors = """{"people": "people file not readable"}"""
         val main = program()
-        val mainLines = TileHost(main, feed(people, errors = errors)).lines(main.root)
-        assertTrue("the tile of every board says it: $mainLines", "people unreadable" in mainLines)
+        val t = TileHost(main, feed(people, viewErrors = viewErrors))
+        assertTrue("the tile of every board says it: ${t.lines(main.root)}", "people unreadable" in t.lines(main.root))
+        assertTrue("and its screen gives the reason: ${t.lines(main.screen!!)}", "people: people file not readable" in t.lines(main.screen!!))
+        for (file in listOf("13-comms-raven.owl", "10-sessions.owl", "11-board-raven.owl")) {
+            val other = program(file)
+            val host = TileHost(other, feed(people, viewErrors = viewErrors))
+            val lines = host.lines(other.root) + host.lines(other.screen!!)
+            assertFalse("$file has no people view to break: $lines", lines.any { "people" in it && ("unreadable" in it || "not readable" in it) })
+        }
         val board = program("13-comms-raven.owl")
-        val lines = TileHost(board, feed(people, errors = errors)).lines(board.root)
-        assertFalse("a board's tile has no people view to break: $lines", lines.any { "unreadable" in it })
-        val other = TileHost(board, feed(people, errors = """{"whatsapp": "no answer"}""")).lines(board.root)
-        assertTrue("its own errors still show: $other", "whatsapp unreadable" in other)
+        val own = TileHost(board, feed(people, errors = """{"whatsapp": "no answer"}""", viewErrors = viewErrors)).lines(board.root)
+        assertTrue("a board's own errors still show: $own", "whatsapp unreadable" in own)
     }
 
     @Test fun theTileItselfIsUnchanged() {
