@@ -1,0 +1,88 @@
+face "imagine" {
+  page: 0
+
+  meta { owl: 10; description: "The Imagine face: one term of the checked list large on a page left of page 1. A tap on the term shows its meaning and what to ask; next gives the next term; a tap on the header opens the whole list. Read from sg's imagine feed (ormus-feeds). Nothing here takes a sideways drag, so a sideways swipe turns the page."; version: "1.0"; license: "MIT"; category: "productivity" }
+
+  // Built on sg (ormus-feeds imagine); the phone only reads the result over the tailnet. A 404 (the feed not built yet),
+  // any error or an empty list is one line: the feed is down.
+  source f = http("https://sg.tailb43a3a.ts.net/feeds/imagine.json") every 30m json timeout 20s status
+
+  let data = f != null && f.ok && f.out != null && f.out.terms != null && len(f.out.terms) > 0 ? f.out : null
+  let terms = data != null ? data.terms : []
+  let n = len(terms)
+
+  // `at` is the term shown, as a place in the list; it wraps, so next after the last is the first. `open` is whether the
+  // meaning and the ask show under it: a new term starts closed.
+  state at = 0
+  state open = false
+  let k = n > 0 ? at % n : 0
+  let term = n > 0 ? terms[k] : null
+
+
+  Column {
+    gap: 16
+    padding: [24, 32]
+    Box {
+      onTap: screen()
+      Row {
+        gap: 8
+        align: center
+        Text { text: "imagine"; style: muted; weight: 1 }
+        Text { text: f == null ? "…" : data == null ? "" : "${k + 1} of ${n}"; style: small; color: muted; align: end; maxLines: 1 }
+      }
+    }
+    Spacer { weight: 1 }
+    if f == null {
+      Text { text: "…"; style: muted }
+    } else if data == null {
+      Text { text: "the imagine feed is down"; style: body; color: muted; maxLines: 2 }
+    } else {
+      Box {
+        onTap: open = !open
+        Column {
+          gap: 12
+          Text { text: term.term; style: huge; maxLines: 3 }
+          if term.field != null && term.field != "" {
+            Text { text: term.field; style: label; color: muted; maxLines: 1 }
+          }
+          if open {
+            Text { text: term.meaning; style: body; maxLines: 8 }
+            Text { text: "ask: ${term.ask}"; style: body; color: muted; maxLines: 6 }
+          }
+        }
+      }
+    }
+    Spacer { weight: 1 }
+    if data != null {
+      Box {
+        onTap: {
+          at = (k + 1) % n
+          open = false
+        }
+        Text { text: "next"; style: title; align: center; maxLines: 1; padding: [12, 0] }
+      }
+    }
+    Spacer { height: screenInset }
+  }
+
+  screen {
+    title: "imagine"
+    Column {
+      scroll: true
+      gap: 12
+      padding: [4, 8]
+      if data == null {
+        Text { text: f == null ? "…" : "the imagine feed is down"; style: body; color: muted }
+      } else {
+        for t in terms key t.term {
+          Column {
+            gap: 2
+            Text { text: t.term; style: title; maxLines: 2 }
+            Text { text: t.meaning; style: small; color: muted; maxLines: 6 }
+            Text { text: "ask: ${t.ask}"; style: small; color: muted; maxLines: 4 }
+          }
+        }
+      }
+    }
+  }
+}
