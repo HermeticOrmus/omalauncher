@@ -16,7 +16,7 @@ class OrmusCommsLevelTest {
     private val locked = """{"name": "private", "group": false, "waiting": true, "mine": false, "age_min": 12, "text": "",
         "locked": true, "k": "p0123456789a"}"""
     private val ben = """{"name": "Ben", "group": false, "waiting": true, "mine": false, "age_min": 20, "text": "see you",
-        "open": {"url": "https://wa.me/5550003"}, "k": "bbbbbbbbbbbb", "sealed": true, "replies": ["ok"], "send": true}"""
+        "open": {"url": "https://wa.me/5550003"}, "k": "bbbbbbbbbbbb", "sealed": true, "replies": [{"n": 1, "label": "ok"}], "send": true}"""
 
     private fun feed(people: String) = Json.parse(
         """{"ok": true, "code": 200, "out": {"generated": 1794166000, "machines": {"sg": "ok"}, "errors": {}, "view_errors": {},
