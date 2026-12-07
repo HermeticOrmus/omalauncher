@@ -5,7 +5,7 @@ widget "comms-alqvimia" {
   // The folded card alone needs 230 dp of height: a 4x3 tile (about 190) cannot hold it.
   minSize: 6x4
 
-  meta { owl: 23; description: "The WhatsApp chats that wait on Ormus, one card at a time: who, their last line, how long ago, and his own quick replies as numbered keys that send through sg; a tap on the card opens its screen, with the messages before their last one, reactions and a field to write back; swipe for the next. Under it, the other chats that wait; the tile's screen lists every project's chats and the ones with no project, or, by person, the chats of the last week grouped by who they are with, and its card shows the messages before their last one, reactions on it and a field to write back without opening WhatsApp. A speak key dictates with his own voice: it heads a speak row under the card's keys, on the screen's card and on the tile's where the card fits with it (there the quick replies do nothing while a take is on, and the other chats give the take their room); the whole text shows under it, with a send key and a cancel key, and only his tap on send, at least 0.7 s after the text shows or anything moves its key, sends it to that chat as a text; the field keeps only what he typed. Another card on screen, or an answer that takes the card's keys away, drops the take and ends the dictation."; version: "1.3"; license: "MIT"; category: "productivity" }
+  meta { owl: 23; description: "The WhatsApp chats that wait on Ormus, one card at a time: who, their last line, how long ago, and his own quick replies as numbered keys that send through sg; a tap on the card opens its screen, with the messages before their last one, reactions and a field to write back; swipe for the next. Under it, the other chats that wait; the tile's screen lists every project's chats and the ones with no project, or, by person, the chats and the mail of the last week grouped by who they are with (a mail opens its thread in Gmail on the web), and its card shows the messages before their last one, reactions on it and a field to write back without opening WhatsApp. A speak key dictates with his own voice: it heads a speak row under the card's keys, on the screen's card and on the tile's where the card fits with it (there the quick replies do nothing while a take is on, and the other chats give the take their room); the whole text shows under it, with a send key and a cancel key, and only his tap on send, at least 0.7 s after the text shows or anything moves its key, sends it to that chat as a text; the field keeps only what he typed. Another card on screen, or an answer that takes the card's keys away, drops the take and ends the dictation."; version: "1.4"; license: "MIT"; category: "productivity" }
 
   // Built on sg (ormus-feeds), where the chat registry, his reply texts and the Periskope key live. The phone only
   // reads the result over the tailnet and names a chat by `k` (the feed's short hash) and a reply by its number.
@@ -386,6 +386,27 @@ widget "comms-alqvimia" {
         }
       }
       ChatLine { c: c; where: where; withText: withText }
+    }
+  }
+
+  // One mail of a person in the people view (sg's mail feed, after its lane filter): who, the subject, which inbox,
+  // how long ago. A tap opens its thread in Gmail on the web, and only a Gmail link: the feed builds it on sg.
+  component MailItem(m) {
+    Box {
+      onTap: {
+        if m.open != null && m.open.url != null && startsWith(m.open.url, "https://mail.google.com/") {
+          url(m.open.url)
+        }
+      }
+      Row {
+        gap: 8
+        align: center
+        padding: [0, 4]
+        Text { text: m.unread ? "unread" : "mail"; fontSize: 12; width: 66; maxLines: 1; color: m.unread ? foreground : muted }
+        Text { text: "${m.from}: ${m.subject}"; fontSize: 14; maxLines: 1; weight: 1; bold: m.unread; color: m.unread ? foreground : muted }
+        Text { text: m.inbox; fontSize: 12; color: muted; width: 90; align: end; maxLines: 1 }
+        Age { m: m.age_min }
+      }
     }
   }
 
@@ -939,10 +960,13 @@ widget "comms-alqvimia" {
               Row {
                 align: center
                 Text { text: p.name; fontSize: 13; bold: true; color: p.waiting ? foreground : muted; weight: 1; maxLines: 1 }
-                Text { text: "${len(p.chats)} chat${len(p.chats) == 1 ? "" : "s"}"; fontSize: 12; color: muted; align: end; maxLines: 1 }
+                Text { text: join(flatten([len(p.chats) > 0 ? ["${len(p.chats)} chat${len(p.chats) == 1 ? "" : "s"}"] : [], (p.unread ?? 0) > 0 ? ["${p.unread} unread"] : []]), " · "); fontSize: 12; color: muted; align: end; maxLines: 1 }
               }
               for c in p.chats key c.k ?? c.name {
                 Item { c: c; where: c.group ? "group" : ""; withText: true }
+              }
+              for m in (p.mail ?? []) key m.k {
+                MailItem { m: m }
               }
             }
           }

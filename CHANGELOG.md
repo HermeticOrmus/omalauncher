@@ -8,6 +8,11 @@ Dates are when the build was uploaded to Play.
 
 What this fork adds to the release below it; none of it is in the Play build.
 
+- Mail in the people view (Ormus, 2026-12-07, slice 2 of the Voyager study: "the subject and sender of my three
+  personal inboxes with the lane filter"). Under each person, after their chats, the newest mail of his personal
+  inboxes that sg's lane filter let through: who, the subject, the inbox and how long ago, the unread in bold. A tap
+  opens the thread in Gmail on the web, and only a Gmail link opens. The person's line counts chats and unread mail;
+  a person with mail only shows too. Bank, card, tax, bureau and ID mail never reaches the phone.
 - A people view in comms (Ormus, 2026-12-07, slice 1 of the Voyager study: "the people view"). The comms tile's
   screen has two keys, by project and by person. By person, it lists the people sg grouped from the chats of the
   last week (the sessions feed's `people`), the ones that wait on him first, each with their chats under the name;
