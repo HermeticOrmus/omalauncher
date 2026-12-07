@@ -1,0 +1,326 @@
+widget "omi-manage" {
+  page: 3
+  order: 0
+  size: 5x10
+  minSize: 4x6
+
+  meta { owl: 23; description: "All of Omi that waits on him, on one page: the pendant's health, the due reminders, each conversation that has open cards (its start, length, client tag and title) with its cards under it, the messages and calendar entries that wait for Send, and his to-dos. A card shows its whole text and, with one tap, answers it: yes, to-do, no, or a mark for a bad one (slop, vague); a conversation with two cards has one key that clears it. A send card shows every word before Send. A to-do shows done and later after a tap on it. A key is there only for a reply the page knows, does nothing for 0.7 s after the cards change, an answer comes or the page comes into view, and a tap too soon starts that wait again and buzzes. Each key sends to sg's decide tool, which sends the reply to omi-orch. A tapped card stays, without keys, until omi-orch has taken it. A part that sg could not read says so and is never shown as empty."; version: "1.0"; license: "MIT"; category: "productivity" }
+
+  // sg's omi-manage feed (ormus-feeds, feeds/omi-manage.py). Each ask has the sig and the replies bin/decide checks.
+  source f = http("https://sg.tailb43a3a.ts.net/feeds/omi-manage.json") every 60s json timeout 20s status
+  source now = clock every 1m
+
+  // The keys move when a card comes, goes or changes, so they wait: `since` is when (`uptime`, the phone's seconds: no
+  // frame clock runs for a wait) the cards changed, an answer came, the page came into view or left it, or a key was
+  // tapped too soon. `seen` is the last list of cards the trigger saw.
+  state since = -100
+  state seen = ""
+  // Asks the decide tool took or holds: drawn as waiting at once, before the feed says so.
+  state sent = []
+  // `busy` is the ask a key is on its way for, `busyWord` that key, `busyAt` when (clock seconds), `mark` the number
+  // its reply carries back.
+  state busy = ""
+  state busyWord = ""
+  state busyAt = 0
+  state mark = 0
+  state reply = ""
+  state said = ""
+  // The to-do whose keys are shown: done takes it off the list, so it takes a tap on the item first.
+  state pick = ""
+
+  on shape first {
+    seen = shape
+    since = uptime
+  }
+  when tileShown == true {
+    since = uptime
+  }
+  when tileShown == false {
+    since = uptime
+  }
+
+  // The decide tool over SSH, as the decisions tile calls it: the values are JSON on stdin, never read as code.
+  on reply {
+    let got = parseJson(value ?? "")
+    // Another send's answer, late: the last send's own answer is still to come.
+    let late = mark > 0 && got != null && got.n != null && got.n != mark
+    if !late {
+      let r = got != null && got.r != null && got.r.ok != null ? got.r : null
+      let out = r == null ? "" : (r.r ?? "")
+      if out == "held" {
+        sent = take(flatten([[busy], sent]), 100)
+        said = "held: look in omi-orch"
+      } else if r != null && r.ok {
+        haptic()
+        sent = take(flatten([[busy], sent]), 100)
+        said = "sent"
+      } else {
+        // No answer is never "nothing was sent": the ask stays live, and sg refuses a second send of one it has.
+        said = r == null ? "no answer: sg may have it, look again" : out == "changed" ? "it changed: look again" : out == "gone" ? "already answered or closed" : "not sent: ${r.why ?? "sg said no"}"
+      }
+      busy = ""
+      busyWord = ""
+      pick = ""
+      since = uptime
+      refresh()
+    }
+  }
+  // A send whose answer never comes would keep every key dead: the first minute tick 90 s or more after the tap frees them.
+  on now {
+    if busy != "" && now % 60 == 0 && now - busyAt >= 90 {
+      busy = ""
+      busyWord = ""
+      pick = ""
+      since = uptime
+      said = "no answer: sg may have it, look again"
+    }
+  }
+
+  let decideSsh = "ssh -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 sg projects/ormus-feeds/bin/decide -"
+
+  let data = f != null && f.ok && f.out != null && f.out.health != null ? f.out : null
+
+  // Each list must be a list: anything else is a part that cannot be read (null), never an empty one. A card is the
+  // proposer's (OMI), a to-do the to-do list's (TODO); an entry without its id, sig and text is left out.
+  let talks = data != null && startsWith(toJson(data.conversations), "[") ? data.conversations.filter(t => t.id != null).map(t => {id: t.id, started: t.started, minutes: t.minutes, client: t.client, title: t.title, cards: t.cards.filter(a => a.src == "OMI" && a.id != null && a.sig != null && a.sig != "" && a.text != null)}).filter(t => len(t.cards) > 0) : null
+  let sends = data != null && startsWith(toJson(data.sends), "[") ? data.sends.filter(a => a.src == "OMI" && a.id != null && a.sig != null && a.sig != "" && a.text != null) : null
+  let reminders = data != null && startsWith(toJson(data.reminders), "[") ? data.reminders.filter(a => a.src == "OMI" && a.id != null && a.sig != null && a.sig != "" && a.text != null) : null
+  let todos = data != null && startsWith(toJson(data.todos), "[") ? data.todos.filter(a => a.src == "TODO" && a.id != null && a.sig != null && a.sig != "" && a.text != null) : null
+
+  let everyAsk = flatten([reminders ?? [], flatten((talks ?? []).map(t => t.cards)), sends ?? [], todos ?? []])
+  // The names of the cards, and the two lines above the list that come and go: each moves the keys.
+  let above = data == null ? "" : "${data.health.alert ?? ""}|${startsWith(toJson(data.unread), "[") ? join(data.unread, ",") : ""}"
+  let shape = "${join(everyAsk.map(a => "${a.src}|${a.id}|${a.sig}|${a.waiting == true}"), ",")}|${above}"
+  let todoNames = (todos ?? []).map(a => "${a.id}|${a.sig}")
+  // The asks of the newest read that still wait for him. A key sends only for one of these: a tap can land on a frame
+  // drawn before the read that took its card away, changed it or marked it as answered.
+  let openNames = everyAsk.filter(a => a.waiting != true).map(a => "${a.src}|${a.id}|${a.sig}")
+  // The keys of a to-do that left the list, or changed, are not shown for what comes in its place.
+  when pick != "" && (indexOf(todoNames, pick) ?? -1) < 0 {
+    pick = ""
+  }
+
+  let lag = data != null && now != null && data.generated != null && now - data.generated > 180
+  let down = f != null && !(f.ok && f.out != null)
+  let trouble = down || (f != null && data == null) || lag
+  let status = f == null ? "…" : down && f.code == 404 ? "sg has no omi-manage feed" : down ? "sg doesn't answer" : data == null ? "feed not readable" : lag ? "as of ${floor((now - data.generated) / 60)}m ago" : busy != "" ? "sending…" : said
+
+  let h = data == null ? null : data.health
+  let uploadAgo = h == null || h.last_chunk_at == null || now == null ? "" : fmtAgo(h.last_chunk_at, now)
+  let uploaded = uploadAgo == "" ? "no upload known" : uploadAgo == "now" || startsWith(uploadAgo, "in ") ? "upload just now" : "upload ${uploadAgo} ago"
+  // A count sg could not make is "?", never 0.
+  let healthLine = h == null ? "" : "${uploaded} · gate ${h.in_gate ?? "?"} · parked ${h.parked ?? "?"} · cards ${h.cards ?? "?"} · to-do ${h.todos ?? "?"}"
+  let alert = h == null || h.alert == null ? "" : h.alert
+  let unread = data != null && startsWith(toJson(data.unread), "[") ? join(data.unread, ", ") : ""
+  let allRead = talks != null && sends != null && reminders != null && todos != null
+  let nothing = allRead && len(everyAsk) == 0
+  let moreTodos = todos == null || h == null || h.todos == null ? 0 : max(0, int(h.todos) - len(todos))
+
+  // The words a key may carry, each with the labels sg gives it. A key is drawn and sends only when the choice's reply
+  // is exactly `omi-proposal <id> <word>`, so the page never sends words it does not know; a label sg does not give
+  // for that word is not shown, the word is.
+  let labels = {yes: ["Do it", "Remind me", "Draft it", "Add to calendar"], todo: ["To-do"], no: ["Not now", "Skip"], slop: ["Slop"], vague: ["Vague"], clear: ["Clear talk"], send: ["Send"], skip: ["Skip"], done: ["Done"], snooze: ["In 1 hour"], later: ["Later"]}
+
+  component Key(a, word, strong = false) {
+    Box {
+      fill: width
+      onTap: {
+        let o = startsWith(toJson(a.choices), "[") ? find(a.choices, x => x.reply == "omi-proposal ${a.id} ${word}") : null
+        let name = "${a.src}|${a.id}|${a.sig}"
+        // Two choices with one number: the number would not say which words he chose, so neither is sent.
+        let may = busy == "" && o != null && o.n != null && len(a.choices.filter(x => x.n == o.n)) == 1 && (indexOf(openNames, name) ?? -1) >= 0 && (indexOf(sent, name) ?? -1) < 0
+        if shape != seen {
+          // The cards on screen are not the ones the trigger saw: this tap is the change. It starts the wait and sends nothing.
+          seen = shape
+          since = uptime
+          haptic()
+        } else if may && uptime - since < 0.7 {
+          // Too soon: the tap was likely meant for what was there before. The wait starts again and the phone buzzes.
+          since = uptime
+          haptic()
+        } else if may {
+          busy = name
+          busyWord = word
+          mark = 1 + int(random(1000000000))
+          busyAt = now ?? 0
+          said = ""
+          reply = run("r=$(printf %s ${sh(toJson({src: a.src, id: a.id, n: o.n, sig: a.sig}))} | ${decideSsh}); x=$?; [ -n \"$r\" ] || r=null; printf '{\"n\":%s,\"r\":%s,\"x\":%s}' ${mark} \"$r\" $x")
+        }
+      }
+      Box {
+        fill: width
+        padding: [10, 10]
+        radius: 8 * corners
+        background: alpha(foreground, strong ? 0.22 : 0.09)
+        opacity: busy == "" ? 1 : busy == "${a.src}|${a.id}|${a.sig}" && busyWord == word ? 0.7 : 0.45
+        let c = startsWith(toJson(a.choices), "[") ? find(a.choices, x => x.reply == "omi-proposal ${a.id} ${word}") : null
+        Text { text: c != null && (indexOf(get(labels, word, []), c.label) ?? -1) >= 0 ? c.label : word; fontSize: 14; bold: true; align: center; maxLines: 2; color: foreground }
+      }
+    }
+  }
+
+  // One row of keys: those of [words] that the ask has, each as wide as the others.
+  component Keys(a, words, strong = "") {
+    let have = words.filter(w => startsWith(toJson(a.choices), "[") && find(a.choices, x => x.reply == "omi-proposal ${a.id} ${w}") != null)
+    if len(have) > 0 {
+      Row {
+        gap: 6
+        for w in have key "${w}" {
+          Box {
+            fill: width
+            weight: 1
+            Key { a: a; word: w; strong: w == strong }
+          }
+        }
+      }
+    }
+  }
+
+  // A card, a reminder or a send card: its whole text, never cut (a send card's words are what his tap approves), then
+  // its keys, or the line that says it waits for omi-orch.
+  component Ask(a, first, second = [], strong = "") {
+    Box {
+      fill: width
+      padding: [12, 10]
+      radius: 8 * corners
+      background: alpha(foreground, 0.07)
+      Column {
+        gap: 8
+        let waiting = a.waiting == true || (indexOf(sent, "${a.src}|${a.id}|${a.sig}") ?? -1) >= 0
+        Text { text: a.text; fontSize: 14; color: waiting ? muted : foreground }
+        if waiting {
+          Text { text: "sent: waiting for omi-orch"; fontSize: 12; color: muted; maxLines: 1 }
+        } else {
+          Keys { a: a; words: first; strong: strong }
+          Keys { a: a; words: second }
+        }
+      }
+    }
+  }
+
+  // A conversation: what it was, the one key that clears it, and its cards.
+  component Talk(t) {
+    Column {
+      gap: 6
+      let when = t.started == null ? "" : fmtTime(t.started, "EEE d MMM HH:mm")
+      let about = [when, t.minutes == null ? "" : "${t.minutes} min", t.client ?? ""].filter(x => x != "")
+      Text { text: t.title ?? "a conversation"; fontSize: 16; bold: true; maxLines: 2 }
+      if len(about) > 0 {
+        Text { text: join(about, " · "); fontSize: 12; color: muted; maxLines: 1 }
+      }
+      for a in t.cards key "${a.id}|${a.sig}" {
+        Ask { a: a; first: ["yes", "todo", "no"]; second: ["slop", "vague"]; strong: "yes" }
+      }
+      // The clear key rides on the first card that has it: sg closes that card and every other one of the conversation
+      // that he has not answered. It is gone while any card of the conversation waits for omi-orch: after a clear the
+      // page cannot know that the others will go too, and one card left has its own no.
+      let untouched = all(t.cards, a => a.waiting != true && (indexOf(sent, "${a.src}|${a.id}|${a.sig}") ?? -1) < 0)
+      let clears = t.cards.filter(a => startsWith(toJson(a.choices), "[") && find(a.choices, x => x.reply == "omi-proposal ${a.id} clear") != null)
+      if untouched && len(clears) > 0 {
+        Keys { a: clears[0]; words: ["clear"] }
+      }
+    }
+  }
+
+  component Todo(a) {
+    Column {
+      gap: 6
+      let k = "${a.id}|${a.sig}"
+      let waiting = a.waiting == true || (indexOf(sent, "${a.src}|${a.id}|${a.sig}") ?? -1) >= 0
+      Box {
+        fill: width
+        padding: [12, 10]
+        radius: 8 * corners
+        background: alpha(foreground, pick == k ? 0.14 : 0.07)
+        onTap: {
+          let k1 = "${a.id}|${a.sig}"
+          if busy == "" && a.waiting != true && (indexOf(sent, "${a.src}|${a.id}|${a.sig}") ?? -1) < 0 {
+            if pick == k1 {
+              pick = ""
+            } else {
+              pick = k1
+              since = uptime
+              said = ""
+            }
+          }
+        }
+        Column {
+          gap: 2
+          Text { text: a.text; fontSize: 14; color: waiting ? muted : foreground }
+          if waiting {
+            Text { text: "sent: waiting for omi-orch"; fontSize: 12; color: muted; maxLines: 1 }
+          }
+        }
+      }
+      if pick == k && !waiting {
+        Keys { a: a; words: ["done", "later"]; strong: "done" }
+      }
+    }
+  }
+
+  Column {
+    gap: 8
+    Row {
+      gap: 8
+      align: center
+      Text { text: "omi"; font: serif; fontSize: 22; bold: false; weight: 1; maxLines: 1 }
+      Text { text: status; fontSize: 12; color: trouble || (said != "" && said != "sent" && busy == "") ? red : muted; maxLines: 2 }
+    }
+    if healthLine != "" {
+      Text { text: healthLine; fontSize: 12; color: muted; maxLines: 1 }
+    }
+    if alert != "" {
+      Text { text: alert; fontSize: 13; color: red; maxLines: 2 }
+    }
+    if unread != "" {
+      Text { text: "sg could not read: ${unread}"; fontSize: 13; color: red; maxLines: 2 }
+    }
+    Column {
+      weight: 1
+      scroll: true
+      gap: 14
+      if nothing {
+        Text { text: "nothing waits on you"; fontSize: 14; color: muted; maxLines: 2 }
+      }
+      if data != null && talks == null {
+        Text { text: "cards not readable"; fontSize: 14; color: red; maxLines: 1 }
+      }
+      if reminders != null && len(reminders) > 0 {
+        Column {
+          gap: 6
+          Text { text: "reminders"; fontSize: 13; bold: true; color: muted; maxLines: 1 }
+          for a in reminders key "${a.id}|${a.sig}" {
+            Ask { a: a; first: ["done", "snooze"]; strong: "done" }
+          }
+        }
+      }
+      for t in talks ?? [] key "${t.id}" {
+        Talk { t: t }
+      }
+      if sends != null && len(sends) > 0 {
+        Column {
+          gap: 6
+          Text { text: "to send"; fontSize: 13; bold: true; color: muted; maxLines: 1 }
+          for a in sends key "${a.id}|${a.sig}" {
+            Ask { a: a; first: ["send", "skip"]; strong: "send" }
+          }
+        }
+      }
+      if data != null && todos == null {
+        Text { text: "to-dos not readable"; fontSize: 14; color: red; maxLines: 1 }
+      }
+      if todos != null && len(todos) > 0 {
+        Column {
+          gap: 6
+          Text { text: "to-do"; fontSize: 13; bold: true; color: muted; maxLines: 1 }
+          for a in todos key "${a.id}|${a.sig}" {
+            Todo { a: a }
+          }
+          if moreTodos > 0 {
+            Text { text: "${moreTodos} more after these"; fontSize: 12; color: muted; maxLines: 1 }
+          }
+        }
+      }
+    }
+  }
+}

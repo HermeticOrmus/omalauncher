@@ -45,7 +45,7 @@ class OrmusBrandTest {
 
     // Where red may appear: the widgets with a state to name (a feed that did not answer or a calendar it could not read, an agent or a chat that needs him,
     // an invoice late, a limit full). Not a whole-line cue list, which breaks on every reworded message.
-    private val mayBeRed = setOf("10-sessions", "11-board-", "12-comms", "13-comms-", "15-waiting", "16-projects", "30-mercurio", "31-needs", "32-decisions", "33-decisions-", "33-omi", "34-todo", "45-kiosk", "50-pass", "70-fleet", "72-usage", "75-raven", "77-prs", "80-today")
+    private val mayBeRed = setOf("10-sessions", "11-board-", "12-comms", "13-comms-", "15-waiting", "16-projects", "30-mercurio", "31-needs", "32-decisions", "33-decisions-", "33-omi", "34-todo", "35-omi-manage", "45-kiosk", "50-pass", "70-fleet", "72-usage", "75-raven", "77-prs", "80-today")
 
     @Test fun redOnlyMarksNeedsYouAndErrorsAndBlueOnlyAWorkingAgent() {
         for (file in widgets()) for ((i, line) in code(file).withIndex()) for (value in colorsOf(line)) {

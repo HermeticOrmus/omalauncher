@@ -8,6 +8,12 @@ Dates are when the build was uploaded to Play.
 
 What this fork adds to the release below it; none of it is in the Play build.
 
+- An Omi page (`35-omi-manage.owl`, Ormus, 2026-12-06: "a more complete fullscreen widget for omi management"): one
+  whole page with the pendant's health, the due reminders, every conversation that has open cards with its cards under
+  it, the messages and calendar entries that wait for Send, and the to-dos. A card answers with one tap (yes, to-do, no,
+  slop, vague), a conversation with two cards clears with one key, and a key does nothing for 0.7 s after the cards
+  move. A part that sg could not read says so and is never shown as empty. It reads sg's `omi-manage` feed, and says
+  "sg has no omi-manage feed" until sg serves it.
 - Usage counts (Ormus, 2026-12-06: "I want to upgrade the system every night based on how am I using it"; what may be
   recorded, his pick: "Phone events, no words"). The launcher keeps one file a day: how often and how long home, each
   home page and each widget's tile were in view (a tile only while home is), each tile's taps by what they did (send,
