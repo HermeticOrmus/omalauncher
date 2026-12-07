@@ -156,9 +156,20 @@ class OrmusCommsPeopleTest {
             val lines = host.lines(other.root) + host.lines(other.screen!!)
             assertFalse("$file has no people view to break: $lines", lines.any { "people" in it && ("unreadable" in it || "not readable" in it) })
         }
-        val board = program("13-comms-raven.owl")
-        val own = TileHost(board, feed(people, errors = """{"whatsapp": "no answer"}""", viewErrors = viewErrors)).lines(board.root)
-        assertTrue("a board's own errors still show: $own", "whatsapp unreadable" in own)
+        for (file in listOf("12-comms.owl", "13-comms-raven.owl")) {
+            val p = program(file)
+            val host = TileHost(p, feed(people, errors = """{"whatsapp": "no answer"}""", viewErrors = viewErrors))
+            assertTrue("$file: its own errors still show: ${host.lines(p.root)}", host.lines(p.root).any { it.startsWith("whatsapp") })
+            assertTrue("$file: with their reason on the screen: ${host.lines(p.screen!!)}", "whatsapp: no answer" in host.lines(p.screen!!))
+        }
+    }
+
+    @Test fun aKeyInBothListsIsSaidOnceWithSgsOwnReason() {
+        val main = program()
+        val t = TileHost(main, feed(people, errors = """{"people": "no answer"}""", viewErrors = """{"people": "people file not readable"}"""))
+        val screen = t.lines(main.screen!!)
+        assertEquals("one line for the key: $screen", 1, screen.count { it.startsWith("people: ") })
+        assertTrue(screen.toString(), "people: no answer" in screen)
     }
 
     @Test fun theTileItselfIsUnchanged() {

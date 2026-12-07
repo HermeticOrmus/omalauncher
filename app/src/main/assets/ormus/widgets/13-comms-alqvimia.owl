@@ -202,7 +202,7 @@ widget "comms-alqvimia" {
   // sg's errors, and the people view's own (`view_errors`, a broken people file): only the tile of every board shows
   // that view, so only it says them.
   let viewErrors = data != null && only == "" ? (data.view_errors ?? {}) : {}
-  let failed = data != null ? flatten([keys(data.errors ?? {}), keys(viewErrors)]) : []
+  let failed = data != null ? flatten([keys(data.errors ?? {}), keys(viewErrors).filter(k => get(data.errors ?? {}, k, null) == null)]) : []
 
   // Every project's chat with where it lives, then the chats with no project (they wait on him by definition). A
   // chat with no project belongs to no workboard: only the tile of every workboard shows them.
