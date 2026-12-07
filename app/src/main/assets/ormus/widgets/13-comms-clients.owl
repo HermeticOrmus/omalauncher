@@ -5,7 +5,7 @@ widget "comms-clients" {
   // The folded card alone needs 230 dp of height: a 4x3 tile (about 190) cannot hold it.
   minSize: 6x4
 
-  meta { owl: 23; description: "The WhatsApp chats that wait on Ormus, one card at a time: who, their last line, how long ago, and his own quick replies as numbered keys that send through sg; a tap on the card opens its screen, with the messages before their last one, reactions and a field to write back; swipe for the next. Under it, the other chats that wait; the tile's screen lists every project's chats and the ones with no project, and its card shows the messages before their last one, reactions on it and a field to write back without opening WhatsApp. A speak key dictates with his own voice: it heads a speak row under the card's keys, on the screen's card and on the tile's where the card fits with it (there the quick replies do nothing while a take is on, and the other chats give the take their room); the whole text shows under it, with a send key and a cancel key, and only his tap on send, at least 0.7 s after the text shows or anything moves its key, sends it to that chat as a text; the field keeps only what he typed. Another card on screen, or an answer that takes the card's keys away, drops the take and ends the dictation."; version: "1.2"; license: "MIT"; category: "productivity" }
+  meta { owl: 23; description: "The WhatsApp chats that wait on Ormus, one card at a time: who, their last line, how long ago, and his own quick replies as numbered keys that send through sg; a tap on the card opens its screen, with the messages before their last one, reactions and a field to write back; swipe for the next. Under it, the other chats that wait; the tile's screen lists every project's chats and the ones with no project, or, by person, the chats of the last week grouped by who they are with, and its card shows the messages before their last one, reactions on it and a field to write back without opening WhatsApp. A speak key dictates with his own voice: it heads a speak row under the card's keys, on the screen's card and on the tile's where the card fits with it (there the quick replies do nothing while a take is on, and the other chats give the take their room); the whole text shows under it, with a send key and a cancel key, and only his tap on send, at least 0.7 s after the text shows or anything moves its key, sends it to that chat as a text; the field keeps only what he typed. Another card on screen, or an answer that takes the card's keys away, drops the take and ends the dictation."; version: "1.3"; license: "MIT"; category: "productivity" }
 
   // Built on sg (ormus-feeds), where the chat registry, his reply texts and the Periskope key live. The phone only
   // reads the result over the tailnet and names a chat by `k` (the feed's short hash) and a reply by its number.
@@ -206,6 +206,11 @@ widget "comms-clients" {
   let chats = flatten(boards.map(b => flatten((b.projects ?? []).map(p => (p.chats ?? []).map(c => merge(c, {board: b.name, project: p.name}))))))
   let loose = data != null && only == "" ? (data.unsorted ?? []).map(c => merge(c, {board: "", project: ""})) : []
   let everyone = flatten([chats, loose])
+  // The people view (Ormus, 2026-12-07, slice 1 of the Voyager study): sg groups the chats of the last week by person
+  // (`people`, each {name, k, waiting, age_min, chats}; the chats are the rows the projects show). Only the tile of
+  // every board shows it: one person's chats can sit under many boards. `byPerson` is the screen's switch.
+  let people = data != null && only == "" ? (data.people ?? []) : []
+  state byPerson = false
 
   // The cards: every chat that waits on him, by project as the feed orders them, then the ones with no project; a
   // chat named under two projects is one card. `pick` is the card shown, by the card's id: the chat's `k` and the
@@ -912,7 +917,30 @@ widget "comms-clients" {
         if stale {
           Text { text: "as of ${floor((now - data.generated) / 60)}m ago"; fontSize: 13; color: red }
         }
-        for b in boards.filter(b => sum((b.projects ?? []).map(p => len(p.chats ?? []))) > 0) key b.name {
+        if len(people) > 0 {
+          Row {
+            gap: 8
+            Box { weight: 1; onTap: { byPerson = false }; Key { word: "by project"; strong: !byPerson } }
+            Box { weight: 1; onTap: { byPerson = true }; Key { word: "by person"; strong: byPerson } }
+          }
+        }
+        if byPerson && len(people) > 0 {
+          for p in people key p.k {
+            Column {
+              gap: 2
+              padding: [0, 2]
+              Row {
+                align: center
+                Text { text: p.name; fontSize: 13; bold: true; color: p.waiting ? foreground : muted; weight: 1; maxLines: 1 }
+                Text { text: "${len(p.chats)} chat${len(p.chats) == 1 ? "" : "s"}"; fontSize: 12; color: muted; align: end; maxLines: 1 }
+              }
+              for c in p.chats key c.k ?? c.name {
+                Item { c: c; where: c.group ? "group" : ""; withText: true }
+              }
+            }
+          }
+        }
+        for b in (byPerson && len(people) > 0 ? [] : boards).filter(b => sum((b.projects ?? []).map(p => len(p.chats ?? []))) > 0) key b.name {
           Column {
             gap: 4
             Row {
@@ -932,7 +960,7 @@ widget "comms-clients" {
             }
           }
         }
-        if len(loose) > 0 {
+        if len(loose) > 0 && !(byPerson && len(people) > 0) {
           Column {
             gap: 2
             Text { text: "WAITS ON YOU, NO PROJECT"; style: label }

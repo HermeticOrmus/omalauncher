@@ -8,6 +8,10 @@ Dates are when the build was uploaded to Play.
 
 What this fork adds to the release below it; none of it is in the Play build.
 
+- A people view in comms (Ormus, 2026-12-07, slice 1 of the Voyager study: "the people view"). The comms tile's
+  screen has two keys, by project and by person. By person, it lists the people sg grouped from the chats of the
+  last week (the sessions feed's `people`), the ones that wait on him first, each with their chats under the name;
+  a chat opens in WhatsApp as a project's chat does. A board's comms tile keeps to its board and has no people view.
 - An Omi page (`35-omi-manage.owl`, Ormus, 2026-12-06: "a more complete fullscreen widget for omi management"): one
   whole page with the pendant's health, the due reminders, every conversation that has open cards with its cards under
   it, the messages and calendar entries that wait for Send, and the to-dos. A card answers with one tap (yes, to-do, no,
