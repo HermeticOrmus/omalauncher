@@ -19,26 +19,35 @@ class OrmusCommsPeopleTest {
         text: String,
         waiting: Boolean,
         url: String,
-    ) = """{"name": "$name", "group": false, "waiting": $waiting, "mine": ${!waiting}, "age_min": 12, "text": "$text",
+        group: Boolean = false,
+    ) = """{"name": "$name", "group": $group, "waiting": $waiting, "mine": ${!waiting}, "age_min": 12, "text": "$text",
         "open": {"url": "$url"}, "k": "$k"}"""
 
     private val ana1 = row("Anita", "aaaaaaaaaaaa", "can you look?", true, "https://wa.me/5550002")
     private val ana2 = row("Ana work", "bbbbbbbbbbbb", "see you", false, "https://wa.me/5550003")
     private val ben = row("Ben", "cccccccccccc", "thanks", false, "https://wa.me/5550004")
 
-    private fun feed(people: String) =
-        Json.parse(
-            """{"ok": true, "code": 200, "out": {"generated": 1794166000, "machines": {"sg": "ok"}, "errors": {}, "needs": 0,
-            "agents": {"blocked": 0, "working": 0, "done": 0, "idle": 0}, "waiting": 1, "unsorted": [],
-            "links": {}, "hosts": {}, "game": {"today": 0, "into": 0, "need": 3, "level": 1, "streak": 0}, "moves": [],
-            "boards": [{"name": "raven", "agents": {"blocked": 0, "working": 0, "done": 0, "idle": 0}, "waiting": 1,
-              "projects": [{"name": "PORTALS", "agents": {"blocked": 0, "working": 0, "done": 0, "idle": 0}, "top": [],
-                "chats": [$ana1, $ben]}]}]$people}}""",
-        )
+    // A waiting group of a project and a waiting chat with no project: neither is anyone's in `people`.
+    private val team = row("Team", "dddddddddddd", "who goes?", true, "https://chat.example/team", group = true)
+    private val zed = row("Zed", "eeeeeeeeeeee", "ping", true, "https://wa.me/5550005")
 
     private val people = """, "people": [
         {"name": "Ana Ruiz", "k": "111111111111", "waiting": true, "age_min": 12, "chats": [$ana1, $ana2]},
         {"name": "Ben", "k": "222222222222", "waiting": false, "age_min": 12, "chats": [$ben]}]"""
+
+    private fun feed(
+        people: String,
+        chats: String = "$ana1, $ben",
+        unsorted: String = "[]",
+        errors: String = "{}",
+    ) = Json.parse(
+        """{"ok": true, "code": 200, "out": {"generated": 1794166000, "machines": {"sg": "ok"}, "errors": $errors, "needs": 0,
+            "agents": {"blocked": 0, "working": 0, "done": 0, "idle": 0}, "waiting": 1, "unsorted": $unsorted,
+            "links": {}, "hosts": {}, "game": {"today": 0, "into": 0, "need": 3, "level": 1, "streak": 0}, "moves": [],
+            "boards": [{"name": "raven", "agents": {"blocked": 0, "working": 0, "done": 0, "idle": 0}, "waiting": 1,
+              "projects": [{"name": "PORTALS", "agents": {"blocked": 0, "working": 0, "done": 0, "idle": 0}, "top": [],
+                "chats": [$chats]}]}]$people}}""",
+    )
 
     @Test fun theSwitchShowsTheChatsByPersonAndBackByProject() {
         val program = program()
@@ -55,11 +64,24 @@ class OrmusCommsPeopleTest {
         assertTrue("with their chats under them: $byPerson", "Anita: can you look?" in byPerson && "Ana work: see you" in byPerson)
         assertTrue("and how many: $byPerson", "2 chats" in byPerson && "1 chat" in byPerson)
         assertFalse("the boards step aside: $byPerson", "PORTALS" in byPerson || "RAVEN" in byPerson)
-        assertTrue("Ana, who waits, comes first", byPerson.indexOf("Ana Ruiz") < byPerson.indexOf("Ben"))
 
         t.tap(screen, "by project")
         val again = t.lines(screen)
         assertTrue("back by project: $again", "PORTALS" in again && !("Ana Ruiz" in again))
+    }
+
+    @Test fun thePeopleShowInTheOrderSgSendsThem() {
+        val reversed = """, "people": [
+            {"name": "Ben", "k": "222222222222", "waiting": false, "age_min": 12, "chats": [$ben]},
+            {"name": "Ana Ruiz", "k": "111111111111", "waiting": true, "age_min": 12, "chats": [$ana1, $ana2]}]"""
+        for ((list, first) in listOf(people to "Ana Ruiz", reversed to "Ben")) {
+            val program = program()
+            val t = TileHost(program, feed(list))
+            t.set("byPerson", Bool(true))
+            val lines = t.lines(program.screen!!)
+            val other = if (first == "Ben") "Ana Ruiz" else "Ben"
+            assertTrue("the tile sorts nothing: sg's order holds: $lines", lines.indexOf(first) in 0 until lines.indexOf(other))
+        }
     }
 
     @Test fun aChatOfAPersonOpensInWhatsAppLikeAProjectsChat() {
@@ -69,6 +91,22 @@ class OrmusCommsPeopleTest {
         t.tap(screen, "by person")
         val opened = t.tap(screen, "you Ana work: see you  12m")
         assertTrue("the row opens its own chat: $opened", opened.any { it.startsWith("androidIntent") && it.contains("com.whatsapp") && it.contains("wa.me/5550003") })
+    }
+
+    @Test fun byPersonAWaitingChatThatIsNoOnesStillShowsAndTheNoProjectListStepsAside() {
+        val program = program()
+        val t = TileHost(program, feed(people, chats = "$ana1, $ben, $team", unsorted = "[$zed]"))
+        val screen = program.screen!!
+        val byProject = t.lines(screen)
+        assertTrue("by project the no-project list shows: $byProject", "WAITS ON YOU, NO PROJECT" in byProject)
+        assertFalse("and no no-person list: $byProject", "WAITS ON YOU, NO PERSON" in byProject)
+        t.tap(screen, "by person")
+        val byPerson = t.lines(screen)
+        assertFalse("by person the no-project list steps aside: $byPerson", "WAITS ON YOU, NO PROJECT" in byPerson)
+        val label = byPerson.indexOf("WAITS ON YOU, NO PERSON")
+        assertTrue("a waiting chat that is no one's still shows: $byPerson", label >= 0 && "Zed: ping" in byPerson.drop(label))
+        assertTrue("a waiting group of a project too, with its project: $byPerson", "Team: who goes?" in byPerson.drop(label) && "portals" in byPerson.drop(label))
+        assertFalse("a person's own waiting chat is not shown twice: $byPerson", "Anita: can you look?" in byPerson.drop(label))
     }
 
     @Test fun withNoPeopleInTheFeedThereIsNoSwitchAndTheBoardsShow() {
@@ -91,6 +129,18 @@ class OrmusCommsPeopleTest {
         val lines = t.lines(screen)
         assertTrue("its projects show: $lines", "PORTALS" in lines)
         assertFalse(lines.toString(), "Ana Ruiz" in lines)
+    }
+
+    @Test fun aBrokenPeopleFileTurnsOnlyTheTileOfEveryBoardRed() {
+        val errors = """{"people": "people file not readable"}"""
+        val main = program()
+        val mainLines = TileHost(main, feed(people, errors = errors)).lines(main.root)
+        assertTrue("the tile of every board says it: $mainLines", "people unreadable" in mainLines)
+        val board = program("13-comms-raven.owl")
+        val lines = TileHost(board, feed(people, errors = errors)).lines(board.root)
+        assertFalse("a board's tile has no people view to break: $lines", lines.any { "unreadable" in it })
+        val other = TileHost(board, feed(people, errors = """{"whatsapp": "no answer"}""")).lines(board.root)
+        assertTrue("its own errors still show: $other", "whatsapp unreadable" in other)
     }
 
     @Test fun theTileItselfIsUnchanged() {
