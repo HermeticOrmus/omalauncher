@@ -154,22 +154,34 @@ widget "omi-manage" {
         background: alpha(foreground, strong ? 0.22 : 0.09)
         opacity: busy == "" ? 1 : busy == "${a.src}|${a.id}|${a.sig}" && busyWord == word ? 0.7 : 0.45
         let c = startsWith(toJson(a.choices), "[") ? find(a.choices, x => x.reply == "omi-proposal ${a.id} ${word}") : null
-        Text { text: c != null && (indexOf(get(labels, word, []), c.label) ?? -1) >= 0 ? c.label : word; fontSize: 14; bold: true; align: center; maxLines: 2; color: foreground }
+        // No line limit: a key's label is what the tap says, so it wraps and is never cut.
+        Text { text: c != null && (indexOf(get(labels, word, []), c.label) ?? -1) >= 0 ? c.label : word; fontSize: 14; bold: true; align: center; color: foreground }
       }
     }
   }
 
-  // One row of keys: those of [words] that the ask has, each as wide as the others.
+  // One row of keys: those of [words] that the ask has, each as wide as the others. A third of the page cannot hold a
+  // long word ("calendar") on one line, so in a row of three a key whose label has one gets a row of its own, above.
   component Keys(a, words, strong = "") {
     let have = words.filter(w => startsWith(toJson(a.choices), "[") && find(a.choices, x => x.reply == "omi-proposal ${a.id} ${w}") != null)
+    let wide = len(have) > 2 ? have.filter(w => find(a.choices, x => x.reply == "omi-proposal ${a.id} ${w}" && any(split(x.label ?? "", " "), part => len(part) > 6)) != null) : []
+    let beside = have.filter(w => (indexOf(wide, w) ?? -1) < 0)
     if len(have) > 0 {
-      Row {
+      Column {
         gap: 6
-        for w in have key "${w}" {
-          Box {
-            fill: width
-            weight: 1
-            Key { a: a; word: w; strong: w == strong }
+        for w in wide key "${w}" {
+          Key { a: a; word: w; strong: w == strong }
+        }
+        if len(beside) > 0 {
+          Row {
+            gap: 6
+            for w in beside key "${w}" {
+              Box {
+                fill: width
+                weight: 1
+                Key { a: a; word: w; strong: w == strong }
+              }
+            }
           }
         }
       }
@@ -267,7 +279,8 @@ widget "omi-manage" {
       Text { text: status; fontSize: 12; color: trouble || (said != "" && said != "sent" && busy == "") ? red : muted; maxLines: 2 }
     }
     if healthLine != "" {
-      Text { text: healthLine; fontSize: 12; color: muted; maxLines: 1 }
+      // No line limit: the open cards and to-dos are at its end.
+      Text { text: healthLine; fontSize: 12; color: muted }
     }
     if alert != "" {
       Text { text: alert; fontSize: 13; color: red; maxLines: 2 }

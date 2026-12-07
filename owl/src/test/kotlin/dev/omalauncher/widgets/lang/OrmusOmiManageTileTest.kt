@@ -156,6 +156,47 @@ class OrmusOmiManageTileTest {
         assertFalse(t.textHasProp(program.root, "Action: Send the quote to the printer.", "maxLines"))
     }
 
+    private fun yesCard(
+        id: String,
+        yes: String,
+    ) = ask(id, "A card with the key $yes.", listOf(yes to "yes", "To-do" to "todo", "Not now" to "no", "Slop" to "slop", "Vague" to "vague"))
+
+    @Test fun noKeyHasALineLimitSoNoLabelIsCut() {
+        val yes = listOf("Do it", "Remind me", "Draft it", "Add to calendar")
+        val cards = yes.mapIndexed { i, label -> ask("r1:$i", "Card $i.", listOf(label to "yes", "To-do" to "todo", (if (i % 2 == 0) "Not now" else "Skip") to "no", "Slop" to "slop", "Vague" to "vague", "Clear talk" to "clear")) }
+        val t = page(feed(talks = listOf(talk(*cards.toTypedArray())), sends = listOf(printed), reminders = listOf(water), todos = listOf(bank)))
+        t.press("Call the bank")
+        val every = yes + listOf("To-do", "Not now", "Skip", "Slop", "Vague", "Clear talk", "Send", "Done", "In 1 hour", "Later")
+        for (label in every) {
+            assertTrue("$label in ${t.screen()}", t.has(label))
+            assertFalse("a line limit would cut \"$label\"", t.textHasProp(program.root, label, "maxLines"))
+        }
+    }
+
+    @Test fun aLabelWithALongWordHasARowOfItsOwn() {
+        val t = page(feed(talks = listOf(talk(yesCard("r1:2", "Add to calendar")))))
+        assertEquals(listOf("Add to calendar"), t.rowOf(program.root, "Add to calendar"))
+        assertEquals(listOf("To-do", "Not now"), t.rowOf(program.root, "To-do"))
+        assertEquals(listOf("Slop", "Vague"), t.rowOf(program.root, "Slop"))
+        val above = t.screen().let { it.indexOf("Add to calendar") < it.indexOf("To-do") }
+        assertTrue("the yes key stays first: ${t.screen()}", above)
+        assertTrue(t.press("Add to calendar").runs().single().contains(body("OMI", "r1:2", 1)))
+    }
+
+    @Test fun labelsOfShortWordsStayThreeInARow() {
+        for (yes in listOf("Do it", "Remind me", "Draft it")) {
+            val t = page(feed(talks = listOf(talk(yesCard("r1:0", yes)))))
+            assertEquals(listOf(yes, "To-do", "Not now"), t.rowOf(program.root, yes))
+        }
+    }
+
+    @Test fun theHealthLineWrapsSoItsCountsAreNeverCut() {
+        val line = "upload 3m ago · gate 2 · parked 0 · cards 1 · to-do 1"
+        val t = page(feed(todos = listOf(bank)))
+        assertTrue("${t.screen()}", t.has(line))
+        assertFalse("a line limit would hide the open cards and to-dos", t.textHasProp(program.root, line, "maxLines"))
+    }
+
     @Test fun aReminderIsDoneOrInOneHour() {
         for ((word, n) in listOf("Done" to 1, "In 1 hour" to 2)) {
             val sent = page(feed(talks = emptyList(), reminders = listOf(water))).press(word).runs().single()

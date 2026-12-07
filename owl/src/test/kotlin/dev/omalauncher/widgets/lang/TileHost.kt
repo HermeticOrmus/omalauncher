@@ -266,6 +266,28 @@ internal class TileHost(
         }
     }
 
+    /** The words of every element with an onTap in the innermost Row around the one that reads [word]; just [word] in no Row. */
+    fun rowOf(
+        nodes: List<WNode>,
+        word: String,
+    ): List<String> {
+        settle()
+        var out: List<String>? = null
+        var read = false
+        budget.run {
+            visit(nodes, Env.root(this)) { n, env ->
+                if (n.handlers["onTap"] != null && lines(listOf(n), env).joinToString(" ") == word) read = true
+                if (n.kind == "Row") {
+                    val taps = ArrayList<String>()
+                    visit(n.children, env) { c, e -> if (c.handlers["onTap"] != null) taps += lines(listOf(c), e).joinToString(" ") }
+                    if (word in taps) out = taps // an inner Row is visited after the one around it
+                }
+            }
+        }
+        assertTrue("nothing to tap reads \"$word\"", read)
+        return out ?: listOf(word)
+    }
+
     /** Whether the first Text reading [text] was given the property [prop] (a `maxLines` would be a cut). */
     fun textHasProp(
         nodes: List<WNode>,
