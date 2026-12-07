@@ -67,10 +67,12 @@ class OrmusCommsMailTest {
     }
 
     @Test fun aLinkThatIsNotGmailOpensNothing() {
-        val odd = mail("m44444444444", "Ana R", "Look", true, "https://example.com/phish")
-        val (t, program) = byPerson("""{"name": "Ana Ruiz", "k": "111111111111", "waiting": false, "unread": 1, "age_min": 30, "chats": [], "mail": [$odd]}""")
-        val opened = t.tap(program.screen!!, "unread Ana R: Look ormus 30m")
-        assertTrue("nothing opens: $opened", opened.none { it.startsWith("url") || it.startsWith("androidIntent") })
+        for (link in listOf("https://example.com/phish", "https://mail.google.com.evil.example/x", "http://mail.google.com/x", "intent://mail.google.com/")) {
+            val odd = mail("m44444444444", "Ana R", "Look", true, link)
+            val (t, program) = byPerson("""{"name": "Ana Ruiz", "k": "111111111111", "waiting": false, "unread": 1, "age_min": 30, "chats": [], "mail": [$odd]}""")
+            val opened = t.tap(program.screen!!, "unread Ana R: Look ormus 30m")
+            assertTrue("$link: nothing opens: $opened", opened.none { it.startsWith("url") || it.startsWith("androidIntent") })
+        }
     }
 
     @Test fun peopleWithNoMailFieldShowAsBefore() {
