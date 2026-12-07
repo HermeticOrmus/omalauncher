@@ -425,6 +425,42 @@ class OrmusOmiManageTileTest {
         assertFalse(t.has("Broken talk"))
     }
 
+    private val brokenTalk = """{"id": "r9", "started": null, "minutes": null, "client": null, "title": "Broken talk", "cards": 3}"""
+
+    @Test fun anyListOfCardsThatCannotBeReadIsSaid() {
+        val shapes =
+            mapOf(
+                "no conversations list" to feed(talks = null),
+                "no send cards list" to feed(sends = null),
+                "no reminders list" to feed(reminders = null),
+                "no send cards list and nothing else" to feed(talks = emptyList(), sends = null),
+                "a talk whose cards are not a list" to feed(talks = listOf(brokenTalk, talk(quote))),
+                "that talk alone" to feed(talks = listOf(brokenTalk)),
+                "a talk with no cards at all" to feed(talks = listOf("""{"id": "r8", "title": "No cards key"}""")),
+            )
+        for ((what, read) in shapes) {
+            val t = page(read)
+            assertTrue("$what: ${t.screen()}", t.has("cards not readable"))
+            assertFalse("$what: ${t.screen()}", t.has("nothing waits on you"))
+        }
+        assertTrue("the rest is drawn", page(shapes.getValue("a talk whose cards are not a list")).has("Printing the menu"))
+        assertFalse("every list read", page().has("cards not readable"))
+        assertFalse("nothing to read", page(feed(talks = emptyList(), cards = 0)).has("cards not readable"))
+    }
+
+    @Test fun theKeysWaitAgainWhenTheNotReadableLinePushesThemDown() {
+        val t = page()
+        t.set("f", feed(sends = null)) // the same card, now below a new line
+        assertTrue(t.has("cards not readable"))
+        assertTrue(t.press("Do it").runs().isEmpty())
+        t.clock = 11.0
+        assertEquals(1, t.press("Do it").runs().size)
+    }
+
+    @Test fun thePageRunsNoFrameClock() {
+        assertFalse(program.animated)
+    }
+
     @Test fun theChainsAlertIsShown() {
         assertTrue(page(feed(alert = "receiver down")).has("receiver down"))
     }

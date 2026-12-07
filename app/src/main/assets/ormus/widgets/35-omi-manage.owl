@@ -88,8 +88,10 @@ widget "omi-manage" {
   let todos = data != null && startsWith(toJson(data.todos), "[") ? data.todos.filter(a => a.src == "TODO" && a.id != null && a.sig != null && a.sig != "" && a.text != null) : null
 
   let everyAsk = flatten([reminders ?? [], flatten((talks ?? []).map(t => t.cards)), sends ?? [], todos ?? []])
-  // The names of the cards, and the two lines above the list that come and go: each moves the keys.
-  let above = data == null ? "" : "${data.health.alert ?? ""}|${startsWith(toJson(data.unread), "[") ? join(data.unread, ",") : ""}"
+  // A card, send card or reminder that cannot be read: one of their lists is not a list, or a talk's cards are not one.
+  let cardsUnread = data != null && (talks == null || sends == null || reminders == null || any(talks == null ? [] : data.conversations, t => !startsWith(toJson(t.cards), "[")))
+  // The names of the cards, and the lines above them that come and go: each moves the keys.
+  let above = data == null ? "" : "${data.health.alert ?? ""}|${startsWith(toJson(data.unread), "[") ? join(data.unread, ",") : ""}|${cardsUnread}"
   let shape = "${join(everyAsk.map(a => "${a.src}|${a.id}|${a.sig}|${a.waiting == true}"), ",")}|${above}"
   let todoNames = (todos ?? []).map(a => "${a.id}|${a.sig}")
   // The asks of the newest read that still wait for him. A key sends only for one of these: a tap can land on a frame
@@ -112,7 +114,7 @@ widget "omi-manage" {
   let healthLine = h == null ? "" : "${uploaded} · gate ${h.in_gate ?? "?"} · parked ${h.parked ?? "?"} · cards ${h.cards ?? "?"} · to-do ${h.todos ?? "?"}"
   let alert = h == null || h.alert == null ? "" : h.alert
   let unread = data != null && startsWith(toJson(data.unread), "[") ? join(data.unread, ", ") : ""
-  let allRead = talks != null && sends != null && reminders != null && todos != null
+  let allRead = data != null && !cardsUnread && todos != null
   let nothing = allRead && len(everyAsk) == 0
   let moreTodos = todos == null || h == null || h.todos == null ? 0 : max(0, int(h.todos) - len(todos))
 
@@ -295,7 +297,7 @@ widget "omi-manage" {
       if nothing {
         Text { text: "nothing waits on you"; fontSize: 14; color: muted; maxLines: 2 }
       }
-      if data != null && talks == null {
+      if cardsUnread {
         Text { text: "cards not readable"; fontSize: 14; color: red; maxLines: 1 }
       }
       if reminders != null && len(reminders) > 0 {
