@@ -87,13 +87,17 @@ class OrmusImagineTest {
                 """{"ok": false, "code": 0, "out": null}""",
                 """{"ok": true, "code": 200, "out": {"generated": 1794166000, "errors": 2, "terms": []}}""",
                 """{"ok": true, "code": 200, "out": {"error": "boom"}}""",
+                """{"ok": true, "code": 200, "out": {"generated": 1794166000, "errors": 0, "terms": "abc"}}""",
+                """{"ok": true, "code": 200, "out": {"generated": 1794166000, "errors": 0, "terms": {"a": 1}}}""",
+                """{"ok": true, "code": 200, "out": {"generated": 1794166000, "errors": 0, "terms": [{"meaning": "no term"}]}}""",
             )
         for (reply in down) {
             val lines = face(Json.parse(reply)).lines(program.root)
             assertEquals("one line of words besides the header: $lines ($reply)", 1, lines.count { it.contains("feed is down") })
             assertTrue("no term, no next: $lines", "next" !in lines)
         }
-        assertTrue("loading is quiet, not down", "…" in TileHost(program, Null).lines(program.root))
+        val loading = TileHost(program, Null).lines(program.root)
+        assertEquals("loading is quiet, not down, and says so once: $loading", 1, loading.count { it == "…" })
         assertTrue("the screen says it too", "the imagine feed is down" in face(Json.parse(down[0])).lines(program.screen!!))
     }
 }

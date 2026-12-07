@@ -7,17 +7,17 @@ face "imagine" {
   // any error or an empty list is one line: the feed is down.
   source f = http("https://sg.tailb43a3a.ts.net/feeds/imagine.json") every 30m json timeout 20s status
 
-  let data = f != null && f.ok && f.out != null && f.out.terms != null && len(f.out.terms) > 0 ? f.out : null
+  let data = f != null && f.ok && f.out != null && f.out.terms != null && len(f.out.terms) > 0 && f.out.terms[0] != null && f.out.terms[0].term != null ? f.out : null
   let terms = data != null ? data.terms : []
   let n = len(terms)
 
+  // A list whose first item has no term is another shape: down too, not a blank term.
   // `at` is the term shown, as a place in the list; it wraps, so next after the last is the first. `open` is whether the
   // meaning and the ask show under it: a new term starts closed.
   state at = 0
   state open = false
   let k = n > 0 ? at % n : 0
   let term = n > 0 ? terms[k] : null
-
 
   Column {
     gap: 16
@@ -28,7 +28,7 @@ face "imagine" {
         gap: 8
         align: center
         Text { text: "imagine"; style: muted; weight: 1 }
-        Text { text: f == null ? "…" : data == null ? "" : "${k + 1} of ${n}"; style: small; color: muted; align: end; maxLines: 1 }
+        Text { text: data == null ? "" : "${k + 1} of ${n}"; style: small; color: muted; align: end; maxLines: 1 }
       }
     }
     Spacer { weight: 1 }
