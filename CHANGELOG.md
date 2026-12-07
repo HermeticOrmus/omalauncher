@@ -8,6 +8,10 @@ Dates are when the build was uploaded to Play.
 
 What this fork adds to the release below it; none of it is in the Play build.
 
+- A privacy level per person (Ormus, 2026-12-07, slice 3 of the Voyager study). A person he sets Local Only in sg's
+  people file shows as "private" with the word "locked": how many chats and mails wait, and how long, never a name,
+  a word or a link. A locked chat has no reply keys and opens only WhatsApp itself. An Encrypted person shows as
+  before with the word "sealed": only his own fixed replies, no model's.
 - Mail in the people view (Ormus, 2026-12-07, slice 2 of the Voyager study: "the subject and sender of my three
   personal inboxes with the lane filter"). Under each person, after their chats, the newest mail of his personal
   inboxes that sg's lane filter let through: who, the subject, the inbox and how long ago, the unread in bold. A tap

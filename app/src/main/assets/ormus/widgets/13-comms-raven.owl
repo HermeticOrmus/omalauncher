@@ -210,8 +210,11 @@ widget "comms-raven" {
   let loose = data != null && only == "" ? (data.unsorted ?? []).map(c => merge(c, {board: "", project: ""})) : []
   let everyone = flatten([chats, loose])
   // The people view (Ormus, 2026-12-07, slice 1 of the Voyager study): sg groups the chats of the last week by person
-  // (`people`, each {name, k, waiting, chats}; the chats are the rows the projects show). Only the tile of
-  // every board shows it: one person's chats can sit under many boards. `byPerson` is the screen's switch.
+  // (`people`, each {name, k, waiting, chats}; the chats are the rows the projects show). A person he set Local Only
+  // (slice 3) comes as `locked`: the name "private", no words, a count of mail (`mail_count`); a chat of theirs is
+  // `locked` too, with no link, no keys and no words, so it can only open WhatsApp itself. An Encrypted person is
+  // `sealed`: shown, with his own fixed replies and no model's. Only the tile of every
+  // board shows it: one person's chats can sit under many boards. `byPerson` is the screen's switch.
   let people = data != null && only == "" ? (data.people ?? []) : []
   state byPerson = false
 
@@ -368,7 +371,7 @@ widget "comms-raven" {
       padding: [0, 4]
       Text { text: c.replied != null ? "replied" : c.waiting ? "chat" : c.mine ? "you" : "quiet"; fontSize: 12; width: 66; maxLines: 1; color: c.waiting ? foreground : muted }
       Text { text: withText && (c.text ?? "") != "" ? "${c.name}: ${c.text}" : c.name; fontSize: 14; maxLines: 1; weight: 1; color: c.waiting ? foreground : muted }
-      Text { text: where; fontSize: 12; color: muted; width: 90; align: end; maxLines: 1 }
+      Text { text: (c.locked ?? false) ? "locked" : where; fontSize: 12; color: muted; width: 90; align: end; maxLines: 1 }
       Age { m: c.age_min }
     }
   }
@@ -960,7 +963,7 @@ widget "comms-raven" {
               Row {
                 align: center
                 Text { text: p.name; fontSize: 13; bold: true; color: p.waiting ? foreground : muted; weight: 1; maxLines: 1 }
-                Text { text: join(flatten([len(p.chats) > 0 ? ["${len(p.chats)} chat${len(p.chats) == 1 ? "" : "s"}"] : [], (p.unread ?? 0) > 0 ? ["${p.unread} unread"] : []]), " · "); fontSize: 12; color: muted; align: end; maxLines: 1 }
+                Text { text: join(flatten([(p.locked ?? false) ? ["locked"] : (p.sealed ?? false) ? ["sealed"] : [], len(p.chats) > 0 ? ["${len(p.chats)} chat${len(p.chats) == 1 ? "" : "s"}"] : [], (p.mail_count ?? 0) > 0 ? ["${p.mail_count} mail"] : [], (p.unread ?? 0) > 0 ? ["${p.unread} unread"] : []]), " · "); fontSize: 12; color: muted; align: end; maxLines: 1 }
               }
               for c in p.chats key c.k ?? c.name {
                 Item { c: c; where: c.group ? "group" : ""; withText: true }
