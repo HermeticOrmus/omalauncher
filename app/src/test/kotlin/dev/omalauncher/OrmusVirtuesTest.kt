@@ -55,16 +55,34 @@ class OrmusVirtuesTest {
 
     private fun spaceOf(move: Move) = Ormus.SPACES[Ormus.spaceOf(move.page)]
 
-    @Test fun eachOfHisTilesLandsInItsSpaceWithItsSizeAndNothingIsRemoved() {
-        val moves = OrmusVirtues.plan(his)
-        assertEquals("every tile moves, once", his.map { it.key }.sorted(), moves.map { it.key }.sorted())
+    /** Each of [items] moves once, to its space, a face as a face, with its column and size: nothing is removed. */
+    private fun assertEachLandsInItsSpace(
+        items: List<Item>,
+        moves: List<Move>,
+    ) {
+        assertEquals("every tile moves, once", items.map { it.key }.sorted(), moves.map { it.key }.sorted())
         val by = moves.associateBy { it.key }
-        for (item in his) {
+        for (item in items) {
             val move = by.getValue(item.key)
             assertEquals(item.key, spaces.getValue(item.key), spaceOf(move))
             assertEquals("${item.key}: a face stays a face, a tile a tile", item.face, Ormus.isFacePage(move.page))
             item.cell?.let { c -> assertEquals("${item.key} keeps its column and size", listOf(c.x, c.w, c.h), move.cell!!.let { listOf(it.x, it.w, it.h) }) }
         }
+    }
+
+    /** No two of [moves] on a page overlap, and none leaves his grid. */
+    private fun assertApartInTheGrid(moves: List<Move>) {
+        for ((page, onPage) in moves.filter { it.cell != null }.groupBy { it.page }) {
+            val cells = onPage.map { it.cell!! }
+            for ((i, c) in cells.withIndex()) {
+                assertTrue("page $page: ${onPage[i].key} at $c is outside the grid", c.x >= 0 && c.y >= 0 && c.right <= columns && c.bottom <= OrmusVirtues.ROWS)
+                for (j in i + 1 until cells.size) assertFalse("page $page: ${onPage[i].key} over ${onPage[j].key}", c.overlaps(cells[j]))
+            }
+        }
+    }
+
+    @Test fun eachOfHisTilesLandsInItsSpaceWithItsSizeAndNothingIsRemoved() {
+        assertEachLandsInItsSpace(his, OrmusVirtues.plan(his))
     }
 
     @Test fun tilesThatSharedAPageAndASpaceStillShareOneAsTheyStood() {
@@ -81,13 +99,32 @@ class OrmusVirtuesTest {
     }
 
     @Test fun noTwoTilesOnAPageOverlapAndNoneLeavesTheGrid() {
-        val moves = OrmusVirtues.plan(his)
-        for ((page, onPage) in moves.filter { it.cell != null }.groupBy { it.page }) {
-            val cells = onPage.map { it.cell!! }
-            for ((i, c) in cells.withIndex()) {
-                assertTrue("page $page: ${onPage[i].key} at $c is outside the grid", c.x >= 0 && c.y >= 0 && c.right <= columns && c.bottom <= OrmusVirtues.ROWS)
-                for (j in i + 1 until cells.size) assertFalse("page $page: ${onPage[i].key} over ${onPage[j].key}", c.overlaps(cells[j]))
+        assertApartInTheGrid(OrmusVirtues.plan(his))
+    }
+
+    /**
+     * His home as the move sees it after the upgrade: the shipped files he never placed were written again with this
+     * build's page: lines before the widgets loaded, so the Omi page says 4 and the to-do tile 5, in the nine spaces'
+     * numbering, beside tiles he placed under the workboards' (the review of e2b12d74).
+     */
+    private val hisUpgraded =
+        his.map {
+            when (it.key) {
+                "35-omi-manage.owl" -> it.copy(page = 4, placed = false)
+                "34-todo.owl" -> it.copy(page = 5, placed = false)
+                else -> it
             }
+        }
+
+    @Test fun aShippedTileHeNeverPlacedSharesAPageWithNoOneAndComesAfterTheOnesHePlaced() {
+        val moves = OrmusVirtues.plan(hisUpgraded)
+        assertEachLandsInItsSpace(hisUpgraded, moves)
+        assertApartInTheGrid(moves)
+        val by = moves.associateBy { it.key }
+        for (loose in hisUpgraded.filter { !it.placed }) {
+            val space = spaces.getValue(loose.key)
+            val placed = hisUpgraded.filter { it.placed && !it.face && spaces.getValue(it.key) == space }.maxOf { by.getValue(it.key).page }
+            assertTrue("${loose.key} after the tiles he placed in $space", by.getValue(loose.key).page >= placed)
         }
     }
 
@@ -124,6 +161,10 @@ class OrmusVirtuesTest {
     @Test fun facesKeepTheirOrderAndAMergedSpacesFacesGoFurtherLeft() {
         val plan = OrmusVirtues.plan(listOf(Item("more-face.owl", 600, null, face = true), Item("near.owl", 0, null, face = true), Item("far.owl", -1, null, face = true)))
         assertEquals(setOf(Move("near.owl", 0, null), Move("far.owl", -1, null), Move("more-face.owl", -2, null)), plan.toSet())
+        // A shipped face he never placed already says this build's page (the Imagine face: 100): it goes by its name, left
+        // of the faces he placed in its space, whatever the other numbering would read its page as.
+        val knowledge = OrmusVirtues.plan(listOf(Item("45-imagine.owl", 100, null, face = true, placed = false), Item("mercury-face.owl", 500, null, face = true)))
+        assertEquals(setOf(Move("mercury-face.owl", 100, null), Move("45-imagine.owl", 99, null)), knowledge.toSet())
     }
 
     @Test fun aGroupThatDoesNotFitUnderThePageTakesTheNextAndATileWithNoCellAPageOfItsOwn() {

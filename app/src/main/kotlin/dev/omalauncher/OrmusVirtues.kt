@@ -60,7 +60,11 @@ object OrmusVirtues {
 
     /**
      * A tile on home before the move: a widget's file name or an app's or folder's key, its page, its cell when it has
-     * one, and whether it was put where it is on the phone (a shipped widget is on its file's own page until then).
+     * one, and whether it was put where it is on the phone. A tile he placed (and every app and folder) has the page the
+     * phone saved, in the workboards' numbering. A shipped widget he never placed takes its page from its own file, and
+     * the upgrade writes an unedited shipped file again with this build's `page:` before the widgets load: its page is
+     * already in the nine spaces' numbering. Such a tile goes by its name ([HOMES] names every shipped widget); one the
+     * map does not name is a file the upgrade did not change (an agent's own, or upstream's on page 1 or 2 in both builds).
      */
     data class Item(
         val key: String,
@@ -88,11 +92,13 @@ object OrmusVirtues {
     }
 
     /**
-     * The move for [items], the tiles on home under the workboards; nothing leaves home. A page's tiles that go to one
-     * space stay together, moved up so the first starts at row 0, and stack under what is on their new page when they
-     * fit in [rows]; else they take the next page. A group with a tile that has no cell takes a page of its own. Faces
-     * keep their order and take the pages left of their space's first page: within a space, those of the earlier
-     * workboard space nearest it (now's before more's, raven's before clients').
+     * The move for [items], the tiles on home under the workboards; nothing leaves home. A page's tiles that he placed
+     * and that go to one space stay together, moved up so the first starts at row 0, and stack under what is on their
+     * new page when they fit in [rows]; else they take the next page. A group with a tile that has no cell takes a page
+     * of its own. A shipped tile he never placed has a page in the other numbering (see [Item]): it shares a group with
+     * no one and follows, in its file's page order, the tiles he placed. Faces keep their order and take the pages left
+     * of their space's first page: within a space, the ones he placed nearest it, those of the earlier workboard space
+     * first (now's before more's, raven's before clients'), then the shipped ones he never placed.
      */
     fun plan(
         items: List<Item>,
@@ -102,23 +108,24 @@ object OrmusVirtues {
         val used = HashMap<Int, Int>() // page -> rows taken
         val last = HashMap<String, Int>() // space -> the page its tiles last went to
         val faces = HashMap<String, Int>() // space -> faces placed
-        for (face in items.filter { it.face }.sortedWith(compareBy({ oldSpaceOf(it.page) }, { -it.page }))) {
+        for (face in items.filter { it.face }.sortedWith(compareBy({ !it.placed }, { if (it.placed) oldSpaceOf(it.page) else 0 }, { -it.page }))) {
             val space = home(face)
             val n = faces.getOrDefault(space, 0)
             faces[space] = n + 1
             moves += Move(face.key, firstPage(space) - 1 - n, null)
         }
+        val onPages = items.filter { !it.face }
         val groups =
-            items.filter { !it.face }.groupBy { it.page }.toSortedMap().values.flatMap { page ->
+            onPages.filter { it.placed }.groupBy { it.page }.toSortedMap().values.flatMap { page ->
                 page.groupBy(::home).entries.map { it.key to it.value }
-            }
+            } + onPages.filter { !it.placed }.sortedBy { it.page }.map { home(it) to listOf(it) }
         for ((space, tiles) in groups) {
             val top = tiles.mapNotNull { it.cell?.y }.minOrNull() ?: 0
             val shifted = tiles.map { it to it.cell?.let { c -> c.copy(y = c.y - top) } }
-            val placed = tiles.all { it.cell != null }
-            val height = if (placed) shifted.maxOf { (_, c) -> c!!.y + c.h } else rows
+            val allCells = tiles.all { it.cell != null }
+            val height = if (allCells) shifted.maxOf { (_, c) -> c!!.y + c.h } else rows
             var page = last[space] ?: firstPage(space)
-            if (used.getOrDefault(page, 0) > 0 && (!placed || used.getValue(page) + height > rows)) page += 1
+            if (used.getOrDefault(page, 0) > 0 && (!allCells || used.getValue(page) + height > rows)) page += 1
             val offset = used.getOrDefault(page, 0)
             for ((item, c) in shifted) moves += Move(item.key, page, c?.copy(y = c.y + offset))
             used[page] = offset + height

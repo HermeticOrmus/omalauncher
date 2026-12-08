@@ -58,6 +58,10 @@ class HomeStore(
         if (ready) return
         val text = synced.open()
         ready = true
+        // Omalauncher Ormus: a file from a build before the nine is kept once, before any branch below writes it again.
+        // The move may have waited for a later start, or stopped half way at an earlier one (its marker goes first):
+        // then this start has not moved, and the file would be written from a home it no longer describes.
+        if (text != null) keepIfFromOlderBuild(text, File(dir, FILE), File(dir, BEFORE_VIRTUES))
         when {
             text == null -> synced.create()
             // Omalauncher Ormus: this start moved home to the nine spaces. The file as it was stays beside it, and
@@ -421,11 +425,7 @@ class HomeStore(
         }
 
     /** Omalauncher Ormus: the layout file as it was before the move to the nine spaces, once; see OrmusVirtues. */
-    private fun keepBeforeVirtues() {
-        val file = File(dir, FILE)
-        val before = File(dir, BEFORE_VIRTUES)
-        if (file.isFile && !before.exists()) runCatching { file.copyTo(before) }.onFailure { Log.w(TAG, "layout backup", it) }
-    }
+    private fun keepBeforeVirtues() = keepOnce(File(dir, FILE), File(dir, BEFORE_VIRTUES))
 
     companion object {
         private const val TAG = "home"
@@ -433,6 +433,27 @@ class HomeStore(
         const val ERRORS = "errors.txt"
         const val BEFORE_VIRTUES = "layout.toml.before-virtues"
         const val REJECTED = "layout.toml.rejected"
+
+        /** Omalauncher Ormus: [file] copied to [backup], once: a backup already there is never written over. */
+        internal fun keepOnce(
+            file: File,
+            backup: File,
+        ) {
+            if (file.isFile && !backup.exists()) runCatching { file.copyTo(backup) }.onFailure { Log.w(TAG, "layout backup", it) }
+        }
+
+        /**
+         * Omalauncher Ormus: [keepOnce] when [text], [file]'s contents, names a space of a build before the nine
+         * (HomeFile.namesOldSpaces); a file that does not parse says nothing of its build, and is not kept.
+         */
+        internal fun keepIfFromOlderBuild(
+            text: String,
+            file: File,
+            backup: File,
+        ) {
+            val table = runCatching { Toml.parse(text) }.getOrNull() ?: return
+            if (HomeFile.namesOldSpaces(table)) keepOnce(file, backup)
+        }
 
         /** Where Linux sees [FILE], relative to the guest home. */
         const val GUEST_DIR = ".config/omalauncher/home"
