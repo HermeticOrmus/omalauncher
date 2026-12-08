@@ -11,8 +11,24 @@ class OrmusPagesTest {
     }
 
     @Test fun theLastSpacesTakeTheirPagesAndEverythingPastThem() {
-        assertEquals(listOf(5, 5, 6, 6, 6, 6, 6), listOf(501, 550, 551, 600, 601, 651, 1000).map(Ormus::spaceOf))
-        assertEquals(listOf("now", "raven", "ormus", "alqvimia", "clients", "mercury", "more"), Ormus.SPACES)
+        assertEquals(listOf(7, 7, 8, 8, 8, 8, 8), listOf(701, 750, 751, 800, 801, 851, 1000).map(Ormus::spaceOf))
+        assertEquals(
+            listOf("now", "knowledge", "happiness", "continence", "perseverance", "justice", "generosity", "truth", "good"),
+            Ormus.SPACES,
+        )
+    }
+
+    /** The ninth space, good, the last: its tile pages count up from 801 and its faces down from 800, as every space's. */
+    @Test fun goodTheNinthSpaceHasItsPagesAndItsFaces() {
+        assertEquals(8, Ormus.SPACES.indexOf("good"))
+        assertEquals(801, Ormus.firstPage(8))
+        assertEquals(listOf(8, 8, 8, 8), listOf(751, 800, 801, 802).map(Ormus::spaceOf))
+        assertTrue("good's faces", listOf(751, 799, 800).all(Ormus::isFacePage))
+        assertFalse("good's tile pages, and truth's last", listOf(801, 802, 750).any(Ormus::isFacePage))
+        // Two faces and two tile pages in good: the faces count down from just left of its first page.
+        assertEquals(listOf(799, 800, 801, 802), Ormus.pageNumbers(listOf(8, 8, 8, 8), listOf(false, false, true, true)))
+        // Beside now's, each space numbered on its own.
+        assertEquals(listOf(0, 1, 800, 801), Ormus.pageNumbers(listOf(0, 0, 8, 8), listOf(false, true, false, true)))
     }
 
     @Test fun theFiftyPagesLeftOfASpacesFirstAreItsFaces() {

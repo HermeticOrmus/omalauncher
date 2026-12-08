@@ -1,5 +1,5 @@
 widget "prs" {
-  page: 601
+  page: 402
   order: 1
   size: 6x4
   minSize: 4x3

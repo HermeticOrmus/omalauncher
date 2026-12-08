@@ -1,5 +1,5 @@
 widget "omi-manage" {
-  page: 3
+  page: 4
   order: 0
   size: 5x10
   minSize: 4x6

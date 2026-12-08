@@ -1,6 +1,6 @@
 widget "todo" {
-  page: 601
-  order: 10
+  page: 5
+  order: 0
   size: 6x6
   minSize: 4x3
 

@@ -8,6 +8,20 @@ Dates are when the build was uploaded to Play.
 
 What this fork adds to the release below it; none of it is in the Play build.
 
+- Nine spaces (Ormus, 2026-12-08): home's spaces are now NOW, KNOWLEDGE, HAPPINESS, CONTINENCE, PERSEVERANCE,
+  JUSTICE, GENEROSITY, TRUTH and GOOD, in that order. NOW holds what needs him now, KNOWLEDGE what he learns,
+  HAPPINESS his life and people, CONTINENCE his limits, PERSEVERANCE the long builds, JUSTICE what he owes others
+  (Raven and clients), GENEROSITY what he gives, TRUTH measured state, and GOOD the core question: does this empower
+  or extract. Every space has its dot and its name, in capitals in the flash and the list of spaces; an empty space
+  shows an empty page. A home laid out under the workboards is moved over once at the first start, and nothing
+  leaves it: the decisions, Omi, comms, Today, to-do, waiting, notifications and needs tiles stay in NOW; the Imagine
+  face, the trainer, the kiosk, Mercurio and AI stars go to KNOWLEDGE; now playing to HAPPINESS; usage to
+  CONTINENCE; the sessions, projects and PRs tiles and the ormus board to PERSEVERANCE; the Raven tile and the raven
+  and clients boards to JUSTICE; the pass to GENEROSITY; the fleet, the sun and Omi's health to TRUTH; the alqvimia
+  board to GOOD. Anything else goes by its old space (raven and clients to JUSTICE, ormus to PERSEVERANCE, alqvimia to
+  GOOD, mercury to KNOWLEDGE, more to NOW). Each tile keeps its size and its page mates; the layout file as it was
+  stays beside the new one as `layout.toml.before-virtues`, and a layout.toml naming a space of an older build is
+  kept aside and written again from home.
 - The Imagine face (Ormus, 2026-12-07, PR 8 of the Imagine plan): a page left of page 1 with one checked term
   large. A tap on the term shows its meaning and what to ask; "next" gives the next term; a tap on the header opens
   the whole list. It reads sg's imagine feed; with the feed down it says so in one line. Nothing on it takes a

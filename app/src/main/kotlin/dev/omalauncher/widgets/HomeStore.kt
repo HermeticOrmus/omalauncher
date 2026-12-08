@@ -60,12 +60,12 @@ class HomeStore(
         ready = true
         when {
             text == null -> synced.create()
-            // Omalauncher Ormus: this start moved home by workboard. The file as it was stays beside it, and whatever
-            // it says (the old spaces, or only now pages) it is written again from home as the launcher moved it.
-            engine.workboardsMoved -> {
-                keepBeforeWorkboards()
+            // Omalauncher Ormus: this start moved home to the nine spaces. The file as it was stays beside it, and
+            // whatever it says (older spaces, or only now pages) it is written again from home as the launcher moved it.
+            engine.virtuesMoved -> {
+                keepBeforeVirtues()
                 table = runCatching { Toml.parse(text) }.getOrDefault(emptyMap())
-                synced.setProblems(listOf("$FILE: home was moved by workboard at this start and this file is written from it; the one you had is $BEFORE_WORKBOARDS"))
+                synced.setProblems(listOf("$FILE: home was moved to the nine spaces at this start and this file is written from it; the one you had is $BEFORE_VIRTUES"))
                 synced.save()
             }
             // Just as the launcher last wrote it: no one edited it, so it says nothing the saved layout doesn't, which
@@ -104,13 +104,13 @@ class HomeStore(
             }
         synced.readable = true
         table = parsed
-        // Omalauncher Ormus: a file from a build with the old spaces says nothing of home as the launcher moved it by
-        // workboard: it is kept as a backup and written again from home as it is.
+        // Omalauncher Ormus: a file from a build with older spaces says nothing of home as the launcher moved it to the
+        // nine: it is kept as a backup and written again from home as it is.
         if (HomeFile.namesOldSpaces(parsed)) {
-            keepBeforeWorkboards()
+            keepBeforeVirtues()
             val kept = runCatching { File(dir, REJECTED).writeText(text) }.isSuccess
-            synced.setProblems(listOf("$FILE names the spaces of an older build (money, work, mind, world); nothing in it was applied and it is written again from home" +
-                (if (kept) "; what you wrote is $REJECTED" else "") + (if (File(dir, BEFORE_WORKBOARDS).isFile) "; the file from before the move is $BEFORE_WORKBOARDS" else "")))
+            synced.setProblems(listOf("$FILE names a space of an older build (${dev.omalauncher.OrmusVirtues.RETIRED.joinToString(", ")}); nothing in it was applied and it is written again from home" +
+                (if (kept) "; what you wrote is $REJECTED" else "") + (if (File(dir, BEFORE_VIRTUES).isFile) "; the file from before the move is $BEFORE_VIRTUES" else "")))
             synced.save()
             return
         }
@@ -420,10 +420,10 @@ class HomeStore(
             else -> null
         }
 
-    /** Omalauncher Ormus: the layout file as it was before the move to the workboards, once; see OrmusWorkboards. */
-    private fun keepBeforeWorkboards() {
+    /** Omalauncher Ormus: the layout file as it was before the move to the nine spaces, once; see OrmusVirtues. */
+    private fun keepBeforeVirtues() {
         val file = File(dir, FILE)
-        val before = File(dir, BEFORE_WORKBOARDS)
+        val before = File(dir, BEFORE_VIRTUES)
         if (file.isFile && !before.exists()) runCatching { file.copyTo(before) }.onFailure { Log.w(TAG, "layout backup", it) }
     }
 
@@ -431,7 +431,7 @@ class HomeStore(
         private const val TAG = "home"
         const val FILE = "layout.toml"
         const val ERRORS = "errors.txt"
-        const val BEFORE_WORKBOARDS = "layout.toml.before-workboards"
+        const val BEFORE_VIRTUES = "layout.toml.before-virtues"
         const val REJECTED = "layout.toml.rejected"
 
         /** Where Linux sees [FILE], relative to the guest home. */

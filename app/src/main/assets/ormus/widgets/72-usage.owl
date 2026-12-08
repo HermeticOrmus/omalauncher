@@ -1,5 +1,5 @@
 widget "ai usage" {
-  page: 601
+  page: 301
   order: 8
   size: 6x4
   minSize: 4x3

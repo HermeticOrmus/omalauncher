@@ -1,6 +1,6 @@
 widget "needs" {
-  page: 2
-  order: 2
+  page: 5
+  order: 3
   size: 6x4
   minSize: 4x3
 

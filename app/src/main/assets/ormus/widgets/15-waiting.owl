@@ -1,6 +1,6 @@
 widget "communications" {
-  page: 602
-  order: 0
+  page: 5
+  order: 1
   size: 6x3
   minSize: 3x2
 

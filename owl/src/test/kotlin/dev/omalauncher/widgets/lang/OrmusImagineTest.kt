@@ -32,9 +32,10 @@ class OrmusImagineTest {
             }
         }
 
-    @Test fun itIsAFaceOnPageZero() {
+    /** In knowledge, the second of the nine spaces: its first page is 101, so its faces count down from 100. */
+    @Test fun itIsAFaceLeftOfKnowledgesFirstPage() {
         assertTrue("a face", program.isFace)
-        assertEquals(0, program.page)
+        assertEquals(100, program.page)
         assertEquals("imagine", program.name)
         assertTrue("it has a screen for the whole list", program.screen != null)
     }

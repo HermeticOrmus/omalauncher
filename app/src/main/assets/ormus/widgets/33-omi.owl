@@ -1,5 +1,5 @@
 widget "omi" {
-  page: 601
+  page: 701
   order: 9
   size: 6x2
   minSize: 3x2

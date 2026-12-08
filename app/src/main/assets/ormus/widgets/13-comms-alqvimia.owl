@@ -1,5 +1,5 @@
 widget "comms-alqvimia" {
-  page: 301
+  page: 801
   order: 1
   size: 6x4
   // The folded card alone needs 230 dp of height: a 4x3 tile (about 190) cannot hold it.

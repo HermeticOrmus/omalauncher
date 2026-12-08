@@ -1,5 +1,5 @@
 widget "decisions-omi" {
-  page: 2
+  page: 3
   order: 0
   size: 6x3
   minSize: 4x3

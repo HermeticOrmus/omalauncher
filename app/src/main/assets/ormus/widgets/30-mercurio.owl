@@ -1,5 +1,5 @@
 widget "mercurio" {
-  page: 2
+  page: 102
   order: 1
   size: 6x4
   minSize: 3x2

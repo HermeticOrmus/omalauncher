@@ -141,15 +141,24 @@ object Ormus {
     val STRIP_FIRST = listOf(listOf("solutions.ormus.logos", "solutions.ormus.logos.debug"), listOf("com.whatsapp"))
 
     /**
-     * Home's spaces, by workboard (a Herdr session), in the order a swipe down steps through them (and wraps): now is
-     * what needs him, each workboard holds its board tile, mercury the kiosk and the trainer, more the rest. A page
-     * number carries its space, a hundred each: a space's tile pages count up from its first page (now 1, raven 101,
-     * ormus 201, ...), and its faces' pages count down from just left of it (now's 0, -1, ... as upstream; raven's 100
-     * down to 51), so saved layouts need nothing new. Swiping up goes to the next space, down to the one before; Home
-     * on home goes back to now. The spaces before were areas of life (now, money, work, mind, world): a home laid out
-     * under them is moved over once, see OrmusWorkboards.
+     * Home's spaces (Ormus, 2026-12-08), in the order a swipe down steps through them (and wraps). What each is for:
+     * - now: what needs him now;
+     * - knowledge: what he learns;
+     * - happiness: his life and people;
+     * - continence: restraint, his limits;
+     * - perseverance: the long builds;
+     * - justice: what he owes others, Raven and clients;
+     * - generosity: what he gives;
+     * - truth: measured state;
+     * - good: the core question, does this empower or extract.
+     * Lowercase here and in layout.toml; the space flash and the list of spaces show them in capitals, as he wrote them.
+     * A page number carries its space, a hundred each: a space's tile pages count up from its first page (now 1,
+     * knowledge 101, happiness 201, ...), and its faces' pages count down from just left of it (now's 0, -1, ... as
+     * upstream; knowledge's 100 down to 51), so saved layouts need nothing new. Swiping up goes to the next space, down
+     * to the one before; Home on home goes back to now. The spaces before were the workboards (now, raven, ormus,
+     * alqvimia, clients, mercury, more): a home laid out under them is moved over once, see OrmusVirtues.
      */
-    val SPACES = listOf("now", "raven", "ormus", "alqvimia", "clients", "mercury", "more")
+    val SPACES = listOf("now", "knowledge", "happiness", "continence", "perseverance", "justice", "generosity", "truth", "good")
     const val SPACE_PAGES = 100
 
     /** Page numbers a space keeps left of its first page, for its faces. */

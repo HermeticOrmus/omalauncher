@@ -1,7 +1,7 @@
 face "imagine" {
-  page: 0
+  page: 100
 
-  meta { owl: 10; description: "The Imagine face: one term of the checked list large on a page left of page 1. A tap on the term shows its meaning and what to ask; next gives the next term; a tap on the header opens the whole list. Read from sg's imagine feed (ormus-feeds). Nothing here takes a sideways drag, so a sideways swipe turns the page."; version: "1.0"; license: "MIT"; category: "productivity" }
+  meta { owl: 10; description: "The Imagine face: one term of the checked list large on a page left of the first page of knowledge, the second space. A tap on the term shows its meaning and what to ask; next gives the next term; a tap on the header opens the whole list. Read from sg's imagine feed (ormus-feeds). Nothing here takes a sideways drag, so a sideways swipe turns the page."; version: "1.0"; license: "MIT"; category: "productivity" }
 
   // Built on sg (ormus-feeds imagine); the phone only reads the result over the tailnet. A 404 (the feed not built yet),
   // any error or an empty list is one line: the feed is down.

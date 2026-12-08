@@ -83,7 +83,7 @@ object HomeFile {
         |# A foldable's cover screen has pages of its own under [cover], as [[cover.page]]; without them it
         |# starts from the pages above. With home.unfolded-layout, a Fold's inner screen has its own under
         |# [unfolded] (its columns home.unfolded-columns), starting from the pages above side by side.
-        |# What couldn't be read is in errors.txt next to this file. Omalauncher Ormus: space = "raven" puts a
+        |# What couldn't be read is in errors.txt next to this file. Omalauncher Ormus: space = "truth" puts a
         |# page in that space (${dev.omalauncher.Ormus.SPACES.joinToString(", ")}); a page without one is in the space of the one before it.
         |
         """.trimMargin()
@@ -102,11 +102,13 @@ object HomeFile {
      */
     fun numbers(pages: List<PageEntry>): List<Int> = dev.omalauncher.Ormus.pageNumbers(pages.map { it.space }, pages.map { it is TilePage })
 
-    /** Omalauncher Ormus: whether the file names a space of the builds before the workboards (money, work, mind, world). */
+    /**
+     * Omalauncher Ormus: whether the file names a space of a build before the nine: the areas of life (money, work, mind,
+     * world) or the workboards (raven, ormus, alqvimia, clients, mercury, more); see OrmusVirtues.RETIRED.
+     */
     fun namesOldSpaces(table: Map<String, Any>): Boolean =
         (table[PAGE] as? List<*>).orEmpty().any { p ->
-            val named = (p as? Map<*, *>)?.get(SPACE)
-            named in dev.omalauncher.OrmusWorkboards.OLD_SPACES && named !in dev.omalauncher.Ormus.SPACES
+            (p as? Map<*, *>)?.get(SPACE) in dev.omalauncher.OrmusVirtues.RETIRED
         }
 
     fun encode(

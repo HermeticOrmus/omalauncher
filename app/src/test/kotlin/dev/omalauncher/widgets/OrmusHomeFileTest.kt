@@ -32,7 +32,7 @@ class OrmusHomeFileTest {
             [[page]]
             tiles = [ { widget = "80-today.owl" } ]
             [[page]]
-            space = "raven"
+            space = "knowledge"
             tiles = [ { widget = "60-owed.owl" } ]
             [[page]]
             tiles = [ { widget = "62-people.owl" } ]
@@ -42,18 +42,36 @@ class OrmusHomeFileTest {
         assertEquals(listOf(1, 101, 102), HomeFile.numbers(decoded.layout.pages))
     }
 
-    @Test fun aFileFromTheBuildsBeforeTheWorkboardsIsSeen() {
-        val old = """
+    private fun naming(space: String) =
+        Toml.parse(
+            """
             [[page]]
             tiles = [ { widget = "80-today.owl" } ]
             [[page]]
-            space = "money"
+            space = "$space"
             tiles = [ { widget = "60-owed.owl" } ]
-            """.trimIndent()
-        assertEquals(true, HomeFile.namesOldSpaces(Toml.parse(old)))
-        val new = old.replace("money", "raven")
-        assertEquals(false, HomeFile.namesOldSpaces(Toml.parse(new)))
+            """.trimIndent(),
+        )
+
+    /**
+     * A file naming a space of any build before the nine (the areas of life, then the workboards) is seen, so the home
+     * store keeps it as a backup and writes the file again from home; one naming the nine is not.
+     */
+    @Test fun aFileNamingASpaceOfAnyOlderBuildIsSeen() {
+        val older = listOf("money", "work", "mind", "world", "raven", "ormus", "alqvimia", "clients", "mercury", "more")
+        for (name in older) assertEquals("\"$name\"", true, HomeFile.namesOldSpaces(naming(name)))
+        for (name in dev.omalauncher.Ormus.SPACES) assertEquals("\"$name\"", false, HomeFile.namesOldSpaces(naming(name)))
         assertEquals(false, HomeFile.namesOldSpaces(Toml.parse("version = 1")))
+    }
+
+    /** Each of the nine spaces, named in the file, puts its page in that space, at the space's first page. */
+    @Test fun aFileNamingTheNineSpacesDecodesThem() {
+        val names = listOf("now", "knowledge", "happiness", "continence", "perseverance", "justice", "generosity", "truth", "good")
+        val text = names.joinToString("\n") { "[[page]]\nspace = \"$it\"\ntiles = [ { widget = \"$it.owl\" } ]" }
+        val decoded = HomeFile.decode(Toml.parse(text), 6)
+        assertEquals(emptyList<String>(), decoded.problems)
+        assertEquals(names.indices.toList(), decoded.layout.pages.map { it.space })
+        assertEquals(listOf(1, 101, 201, 301, 401, 501, 601, 701, 801), HomeFile.numbers(decoded.layout.pages))
     }
 
     @Test fun anUnknownSpaceIsSaidAndThePageStaysWhereItWas() {

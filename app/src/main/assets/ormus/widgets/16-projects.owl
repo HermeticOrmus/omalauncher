@@ -1,5 +1,5 @@
 widget "projects" {
-  page: 2
+  page: 401
   order: 0
   size: 6x3
   minSize: 3x2

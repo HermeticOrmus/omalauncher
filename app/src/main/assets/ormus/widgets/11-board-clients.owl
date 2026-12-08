@@ -1,5 +1,5 @@
 widget "sessions-clients" {
-  page: 401
+  page: 503
   order: 0
   size: 6x6
   minSize: 4x3

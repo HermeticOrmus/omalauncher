@@ -1,5 +1,5 @@
 widget "fleet" {
-  page: 601
+  page: 701
   order: 7
   size: 6x2
   minSize: 3x2

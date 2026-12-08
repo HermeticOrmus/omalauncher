@@ -34,9 +34,11 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
@@ -103,7 +105,10 @@ internal fun spaceArrival(space: Int): Float {
     return if (landed != space) 0f else progress.value
 }
 
-/** The spaces, the one just reached in the accent, for a moment after each change, like Omarchy's workspace switch. */
+/**
+ * The spaces, the one just reached in the accent, for a moment after each change, like Omarchy's workspace switch. In
+ * capitals, as Ormus wrote them.
+ */
 @Composable
 internal fun SpaceFlash(
     space: Int,
@@ -131,7 +136,7 @@ internal fun SpaceFlash(
         ) {
             Ormus.SPACES.forEachIndexed { i, name ->
                 BasicText(
-                    name,
+                    name.uppercase(),
                     style =
                         if (i == space) {
                             Mono.copy(color = Palette.accent, fontSize = TextSize.Title * 1.6f)
@@ -145,8 +150,8 @@ internal fun SpaceFlash(
 }
 
 /**
- * Which space home shows: five dots down the top of the rail's strip, in the order a swipe goes through them, the
- * current one brightest. A long press opens [SpacePicker], to go straight to any of them.
+ * Which space home shows: a dot for each space (nine) down the top of the rail's strip, in the order a swipe goes
+ * through them, the current one brightest. A long press opens [SpacePicker], to go straight to any of them.
  */
 @Composable
 internal fun SpaceDots(
@@ -173,7 +178,10 @@ internal fun SpaceDots(
     }
 }
 
-/** The spaces by name, as [SpaceFlash] shows them, to tap one and go there; a tap anywhere else or Back closes it. */
+/**
+ * The spaces by name, as [SpaceFlash] shows them, to tap one and go there; a tap anywhere else or Back closes it. As wide
+ * as its widest name, 200 dp at least: PERSEVERANCE in the accent's size is wider than 200 dp in a monospace font.
+ */
 @Composable
 internal fun SpacePicker(
     state: LauncherState,
@@ -187,7 +195,8 @@ internal fun SpacePicker(
     ) {
         Column(
             Modifier
-                .width(200.dp)
+                .widthIn(min = 200.dp)
+                .width(IntrinsicSize.Max)
                 .background(Palette.surface, LauncherStyle.shape(12.dp))
                 .border(1.dp, Palette.border, LauncherStyle.shape(12.dp))
                 .padding(vertical = 8.dp),
@@ -200,11 +209,11 @@ internal fun SpacePicker(
                         .clickable {
                             state.goToSpace(i)
                             state.pickingSpace = false
-                        }.padding(vertical = 12.dp),
+                        }.padding(horizontal = 24.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     BasicText(
-                        name,
+                        name.uppercase(),
                         style =
                             if (i == state.space) {
                                 Mono.copy(color = Palette.accent, fontSize = TextSize.Title * 1.6f)
