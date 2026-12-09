@@ -176,19 +176,63 @@ class OrmusDecisionsTileTest {
         }
     }
 
-    @Test fun refusedAndFailedKeepTheAskWithTheReasonAndLiveKeys() {
-        for ((outcome, line) in mapOf("refused" to "refused: not yours", "failed" to "did not go through: tool crashed")) {
-            val t = tile(feed(first, second))
-            t.set("sentFor", Str(keyFirst))
-            t.set("sentMark", Num(5.0))
-            t.set("busy", Str(keyFirst))
-            t.set("busyAt", Num(now))
-            t.fire("reply", answer("""{"ok": false, "r": "$outcome", "why": "${if (outcome == "refused") "not yours" else "tool crashed"}"}"""))
-            val lines = t.lines(program.root)
-            assertTrue("$outcome: $lines", line in lines)
-            assertTrue("$outcome: the ask stays with its keys: $lines", "Ship the ledger first?" in lines && "2 drop" in lines)
-            assertTrue("$outcome: the line is red, not the quiet color", t.colorOfText(program.root, line) != t.colorOfText(program.root, "TMS"))
-        }
+    @Test fun aFailedChoiceKeepsTheAskWithTheReasonAndLiveKeys() {
+        val t = tile(feed(first, second))
+        t.set("sentFor", Str(keyFirst))
+        t.set("sentMark", Num(5.0))
+        t.set("busy", Str(keyFirst))
+        t.set("busyAt", Num(now))
+        t.fire("reply", answer("""{"ok": false, "r": "failed", "why": "tool crashed"}"""))
+        val lines = t.lines(program.root)
+        val line = "did not go through: tool crashed"
+        assertTrue("$lines", line in lines)
+        assertTrue("the ask stays with its keys: $lines", "Ship the ledger first?" in lines && "2 drop" in lines)
+        assertTrue("the line is red, not the quiet color", t.colorOfText(program.root, line) != t.colorOfText(program.root, "TMS"))
+    }
+
+    /** sg refused a choice (a second tap on the same ask, a terminal that shows another state): the ask leaves like a held one and the line says why. */
+    @Test fun aRefusedChoiceTakesTheAskOutOfTheWayAndSaysWhy() {
+        val t = tile(feed(first, second))
+        assertEquals(1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
+        assertFalse("a choice, not a text", (t.let("sayText") as Bool).v)
+        val mark = (t.let("sentMark") as Num).v.toInt()
+        t.fire("reply", answer("""{"ok": false, "r": "refused", "why": "no agent in the terminal"}""", n = mark))
+        val lines = t.lines(program.root)
+        assertTrue("the reason: $lines", "refused: no agent in the terminal" in lines)
+        assertFalse("the ask is off the list: $lines", "Ship the ledger first?" in lines)
+        assertTrue("the next one is on screen: $lines", "Which host runs the replay?" in lines)
+        assertTrue("the line is red, not the quiet color", t.colorOfText(program.root, "refused: no agent in the terminal") != t.colorOfText(program.root, "TMS"))
+        // The feed lists it still (sg recorded no answer), and it stays hidden.
+        t.fire("f", feed(first, second))
+        assertFalse("${t.lines(program.root)}", "Ship the ledger first?" in t.lines(program.root))
+    }
+
+    /** A refused spoken text keeps its ask: he can say it again. */
+    @Test fun aRefusedSpokenTextKeepsTheAsk() {
+        val t = tile(feed(first, second))
+        t.set("sayText", Bool(true))
+        t.set("sentFor", Str(keyFirst))
+        t.set("sentMark", Num(5.0))
+        t.set("busy", Str(keyFirst))
+        t.set("busyAt", Num(now))
+        t.fire("reply", answer("""{"ok": false, "r": "refused", "why": "text not sendable"}"""))
+        val lines = t.lines(program.root)
+        assertTrue("$lines", "refused: text not sendable" in lines)
+        assertTrue("the ask stays with its keys: $lines", "Ship the ledger first?" in lines && "2 drop" in lines)
+    }
+
+    /** An answer for an older send (not the last one's mark) changes nothing, a refusal too. */
+    @Test fun aLateRefusalForAnotherSendChangesNothing() {
+        val t = tile(feed(first, second))
+        t.set("sentFor", Str(keyFirst))
+        t.set("sentMark", Num(5.0))
+        t.set("busy", Str(keyFirst))
+        t.set("busyAt", Num(now))
+        t.fire("reply", answer("""{"ok": false, "r": "refused", "why": "not yours"}""", n = 9))
+        val lines = t.lines(program.root)
+        assertTrue("the ask stays: $lines", "Ship the ledger first?" in lines)
+        assertTrue("no line: $lines", lines.none { it.startsWith("refused") })
+        assertEquals("the send still waits", keyFirst, t.text("busy"))
     }
 
     @Test fun aDroppedSshIsNeverTakenForNothingSent() {
@@ -279,8 +323,8 @@ class OrmusDecisionsTileTest {
             t.clock = 4.1
             assertTrue("$value, after the wait", t.tap(program.root, "1 sg").single { it.startsWith("run") }.contains(""""id":"d2""""))
         }
-        // The ask he answered is still on screen and sg refused, or said nothing: a second tap of a double tap sends nothing.
-        for (r in listOf("""{"ok": false, "r": "refused", "why": "not yours"}""", "null")) {
+        // The ask he answered is still on screen and sg said nothing: a second tap of a double tap sends nothing.
+        for (r in listOf("""{"ok": false, "r": "failed", "why": "tool crashed"}""", "null")) {
             val t = tile(feed(first, second))
             assertEquals(1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
             val mark = (t.let("sentMark") as Num).v.toInt()
@@ -1774,7 +1818,7 @@ class OrmusDecisionsTileTest {
         u.set("busy", Str(keyFirst))
         u.set("busyAt", Num(now))
         u.actions.clear()
-        u.fire("reply", answer("""{"ok": false, "r": "refused", "why": "not yours"}"""))
+        u.fire("reply", answer("""{"ok": false, "r": "failed", "why": "tool crashed"}"""))
         assertFalse("${u.actions}", "speech cancel" in u.actions)
         assertEquals(keyFirst, u.text("voiceFor"))
     }
@@ -1844,7 +1888,7 @@ class OrmusDecisionsTileTest {
 
     /** Whatever changes the card while a take is shown (a feed read, a choice's answer) makes the send key wait 0.7 s. */
     @Test fun aFeedReadOrAChoicesAnswerMakesTheTakesSendKeyWait() {
-        for (what in listOf("read", "refused")) {
+        for (what in listOf("read", "failed")) {
             val t = tile(feed(first))
             speakTo(t, "ship it")
             t.clock = 20.0
@@ -1855,7 +1899,7 @@ class OrmusDecisionsTileTest {
                 t.set("sentMark", Num(5.0))
                 t.set("busy", Str(keyFirst))
                 t.set("busyAt", Num(now))
-                t.fire("reply", answer("""{"ok": false, "r": "refused", "why": "not yours"}"""))
+                t.fire("reply", answer("""{"ok": false, "r": "failed", "why": "tool crashed"}"""))
             }
             t.actions.clear()
             t.clock = 20.3

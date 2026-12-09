@@ -43,7 +43,7 @@ widget "decisions-omi" {
   // The line about the last send, and the ask it is about: the card shows it only for that ask.
   state said = ""
   state saidFor = ""
-  // Asks the decide tool took, or said are changed, gone or held: hidden at once and kept hidden, whatever the feed lists,
+  // Asks the decide tool took, or said are changed, gone, held or refused (a choice, not a spoken text): hidden at once and kept hidden, whatever the feed lists,
   // until 40 newer ones push them out of this list or the launcher restarts. (The feed drops them itself on a later read.)
   state closed = []
   // At my desk (Ormus, 2026-11-30: "an option that allows me to mark it as a blockage I can only do at my computer so it
@@ -181,7 +181,10 @@ widget "decisions-omi" {
         // stays and its keys stay live, so a second tap is a decision for him: if sg already has an answer for it, the tool
         // says "gone" or "held" and the ask leaves; if it has none, the tool sends it.
         said = r == null ? "no answer: sg may have it, look again" : out == "changed" ? "it changed: the new one is next" : out == "gone" ? "already answered or closed" : out == "refused" ? "refused: ${r.why ?? "sg said no"}" : "did not go through: ${r.why ?? "look again"}"
-        if out == "changed" || out == "gone" {
+        // A refused choice leaves like a held one (the reason stays in the headline): the ask is not one the tool takes
+        // now (another state in its terminal, a second tap on the same ask), so its keys would only be refused again.
+        // A refused spoken text keeps the ask: he can say it again. `sayText` says which of the two was sent.
+        if out == "changed" || out == "gone" || (out == "refused" && !sayText) {
           closed = take(flatten([[sentFor], closed]), 40)
         }
       }

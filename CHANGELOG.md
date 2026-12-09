@@ -8,6 +8,11 @@ Dates are when the build was uploaded to Play.
 
 What this fork adds to the release below it; none of it is in the Play build.
 
+- A refused tap leaves the decisions tile (Ormus, 2026-12-08, the usage question: "the tile says it and takes that ask
+  out of the way"): when sg refuses a choice (a second tap on the same ask, a terminal that shows another state), the
+  ask goes off the list like a held one and the headline says `refused: <why>`; sg's log keeps that why too. A refused
+  spoken text keeps its ask, so he can say it again. It is hidden, not ignored: it comes back when the launcher
+  restarts or the feed changes it, and nothing is stored on the phone.
 - Nine spaces (Ormus, 2026-12-08): home's spaces are now NOW, KNOWLEDGE, HAPPINESS, CONTINENCE, PERSEVERANCE,
   JUSTICE, GENEROSITY, TRUTH and GOOD, in that order. NOW holds what needs him now, KNOWLEDGE what he learns,
   HAPPINESS his life and people, CONTINENCE his limits, PERSEVERANCE the long builds, JUSTICE what he owes others
