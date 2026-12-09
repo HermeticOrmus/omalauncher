@@ -4,7 +4,7 @@ widget "decisions" {
   size: 6x9
   minSize: 4x3
 
-  meta { owl: 23; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, in the feed's order (the lowest rank first). A tall tile (480 dp) also lists the first three, a tap on one shows it, and says when the last digest went or that its upload failed. Each ask shows its choices as keys, the recommended one first and in gold; one tap on a choice sends it to sg's decide tool, which sends it to the orchestrator. A choice sg refuses (the terminal shows a dialog, an error or no agent) takes its ask off the tile for 10 minutes: the line says refused and why, the headline counts it while it is hidden, and it comes back as a normal ask after that; a refused spoken text keeps its ask. A key does nothing for 0.7 s after another ask comes on screen, the tile comes into view, a send's answer comes or the clock frees a send with no answer, and a tap too soon starts that wait again and buzzes. The phone sends a choice's number, never text of its own; the one exception is words he speaks: a speak key at the bottom of an ask with a signature dictates with his own voice, shows the line sg will type, Answer to <id>: and the text, and only his tap on send, at least 0.7 s after the stop tap, after the text shows and after anything changes the card, sends it to the same tool, for that ask alone; a tap on cancel, or another ask on screen, drops it. An at-my-desk key beside next marks an ask he can only do at his computer: it goes after every other ask, its header says so, and the same key brings it back to the top; the mark stays on the phone, across restarts, until the ask changes or is gone, and nothing is sent. An ignore key beside it takes an ask off the tile without an answer: nothing is sent and no agent is told; it stays off, across restarts, until the ask changes or is gone, and a key under that row brings the ignored asks back. The Omi pendant's action cards have this same tile for themselves (33-decisions-omi.owl shows that one source), and the decisions tile (32-decisions.owl) leaves them out. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.2"; license: "MIT"; category: "productivity" }
+  meta { owl: 23; description: "The decisions his orchestrator agents queued for him (the TMS orchestrator first), one at a time, in the feed's order (the lowest rank first). A tall tile (480 dp) also lists the first three, a tap on one shows it, and says when the last digest went or that its upload failed. Each ask shows its choices as keys, the recommended one first and in gold; one tap on a choice sends it to sg's decide tool, which sends it to the orchestrator. A choice sg refuses (mostly because the terminal shows a dialog, an error or no agent) takes its ask off the tile for 10 minutes: the line says refused and why, the headline counts it while it is hidden, and it comes back as a normal ask after that; a refused spoken text keeps its ask. A key does nothing for 0.7 s after another ask comes on screen, the tile comes into view, a send's answer comes or the clock frees a send with no answer, and a tap too soon starts that wait again and buzzes. The phone sends a choice's number, never text of its own; the one exception is words he speaks: a speak key at the bottom of an ask with a signature dictates with his own voice, shows the line sg will type, Answer to <id>: and the text, and only his tap on send, at least 0.7 s after the stop tap, after the text shows and after anything changes the card, sends it to the same tool, for that ask alone; a tap on cancel, or another ask on screen, drops it. An at-my-desk key beside next marks an ask he can only do at his computer: it goes after every other ask, its header says so, and the same key brings it back to the top; the mark stays on the phone, across restarts, until the ask changes or is gone, and nothing is sent. An ignore key beside it takes an ask off the tile without an answer: nothing is sent and no agent is told; it stays off, across restarts, until the ask changes or is gone, and a key under that row brings the ignored asks back. The Omi pendant's action cards have this same tile for themselves (33-decisions-omi.owl shows that one source), and the decisions tile (32-decisions.owl) leaves them out. A thin mark on a question that wants a longer read on the reMarkable, and a line at the bottom for the documents waiting there. Swipe or the next key skips to the following one without answering."; version: "1.2"; license: "MIT"; category: "productivity" }
 
   // sg's decisions feed (ormus-feeds): the open asks of each orchestrator and the documents on the reMarkable. It is
   // read-only; an answer goes through the decide tool below, which checks it all again.
@@ -186,8 +186,9 @@ widget "decisions" {
         // says "gone" or "held" and the ask leaves; if it has none, the tool sends it.
         said = r == null ? "no answer: sg may have it, look again" : out == "changed" ? "it changed: the new one is next" : out == "gone" ? "already answered or closed" : out == "refused" ? "refused: ${r.why ?? "sg said no"}" : "did not go through: ${r.why ?? "look again"}"
         // A refused choice goes off the tile for 10 minutes (the reason stays in the headline, and a count says it is
-        // hidden): the terminal is in a state the tool does not answer into (a dialog, an error, no agent), so the keys
-        // would only be refused again until it is answered there. Hiding it also ends a take of his words on it (the
+        // hidden). Mostly the terminal is in a state the tool does not answer into (a dialog, an error, no agent), so
+        // the keys would only be refused again until it is answered there; the other refusals (no such choice, a reply
+        // not sendable) are about the one choice tapped, and hide the ask the same way. Hiding it also ends a take of his words on it (the
         // trigger on voiceFor above), as an answer that goes does. A refused spoken text keeps the ask: he can say it
         // again. `sayText` says which of the two was sent.
         if out == "changed" || out == "gone" {
@@ -241,10 +242,13 @@ widget "decisions" {
   let inScope = listed ? data.asks.filter(a => (only == "" ? (indexOf(apart, a.src) ?? -1) < 0 : a.src == only) && (indexOf(closed, "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}") ?? -1) < 0) : []
   // The asks sg refused a choice for are off the tile for 10 minutes from the refusal; the feed still lists them, and
   // only the ones it lists are counted, so an ask the feed drops leaves the count.
-  // `at` is the clock's last minute tick, so the hide lasts about 9 to 11 minutes (a re-read between ticks can move `at`); a clock set back (at after now) ends it at once.
+  // `at` is the clock's last minute tick, so the hide lasts about 9 to 11 minutes (a re-read between ticks can move
+  // `at`); a clock set back (at after now) ends it at once. A new send for the ask takes its entry out (see the keys).
   let refusedNow = refused.filter(x => now == null || (x.at <= now && now - x.at < 600)).map(x => x.k)
   let listedOpen = inScope.filter(a => (indexOf(refusedNow, "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}") ?? -1) < 0)
-  let nRefused = len(inScope) - len(listedOpen)
+  let nRefusedAll = len(inScope) - len(listedOpen)
+  // A refused ask at his desk is not counted as waiting, as it was not before the hide: the count stays the same.
+  let nRefused = len(inScope.filter(a => (indexOf(refusedNow, "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}") ?? -1) >= 0 && (indexOf(desk, "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}") ?? -1) < 0))
   // The asks he ignored are off the tile: not shown, not counted, not answered. Only their number is said.
   let open = listedOpen.filter(a => (indexOf(ignored, "${a.src}|${a.id}|${a.sig}|${a.recommended ?? 0}") ?? -1) < 0)
   let nIgnored = len(listedOpen) - len(open)
@@ -277,8 +281,8 @@ widget "decisions" {
   let down = f != null && !(f.ok && f.out != null)
   let fresh = now == null || now - busyAt < 120
   // The headline's right side, in order: the feed's trouble, then how the last answer went when its ask is not on screen.
-  // The refused count comes before the desk and ignored counts. With desk marks and ignored asks it says the desk count alone: both counts cut the headline (the review of c7785293
-  // measured it), and the key "show N ignored" under the choices says the other.
+  // The refused count comes before the desk and ignored counts. With desk marks and ignored asks it says the desk
+  // count alone: both counts cut the headline (the review of c7785293 measured it), and the key "show N ignored" under the choices says the other.
   let away = said != "" && fresh && (card == null || saidFor != "${card.src}|${card.id}|${card.sig}|${card.recommended ?? 0}")
   // What sg could not read of this tile's sources, from the feed's rows by source (`source_errors`, ormus-feeds
   // 2026-12-05). A tile of one source says its row. The decisions tile says the feed's whole count less the rows of
@@ -288,7 +292,7 @@ widget "decisions" {
   let errRows = data != null && startsWith(toJson(data.source_errors), "[") ? data.source_errors : null
   let errs = data == null ? 0 : errRows == null ? (data.errors ?? 0) : only == "" ? (data.errors ?? 0) - sum(errRows.filter(a => (indexOf(apart, a.src) ?? -1) >= 0), a => a.errors ?? 0) : sum(errRows.filter(a => a.src == only), a => a.errors ?? 0)
   let trouble = down || lag || errs > 0
-  let status = f == null ? "…" : down ? "sg doesn't answer" : lag ? "as of ${floor((now - data.generated) / 60)}m ago" : errs > 0 ? "${errs} unreadable" : away ? said : busy != "" ? "sending…" : nRefused > 0 ? "${nRefused} refused: answer in the terminal" : atDesk > 0 ? "${atDesk} at your desk" : nIgnored > 0 ? "${nIgnored} ignored" : ""
+  let status = f == null ? "…" : down ? "sg doesn't answer" : lag ? "as of ${floor((now - data.generated) / 60)}m ago" : errs > 0 ? "${errs} unreadable" : away ? said : busy != "" ? "sending…" : nRefusedAll > 0 ? "${nRefusedAll} refused: answer in the terminal" : atDesk > 0 ? "${atDesk} at your desk" : nIgnored > 0 ? "${nIgnored} ignored" : ""
 
   let rms = data != null && startsWith(toJson(data.remarkable), "[") ? data.remarkable.filter(a => (only == "" ? (indexOf(apart, a.src) ?? -1) < 0 : a.src == only)) : []
   let rm = len(rms) > 0 ? rms[0] : null
@@ -408,6 +412,7 @@ widget "decisions" {
             busyAt = now ?? 0
             said = ""
             sayText = false
+            refused = refused.filter(x => x.k != k)
             reply = run("r=$(printf %s ${sh(toJson({src: c.src, id: c.id, n: o.n, sig: c.sig}))} | ${decideSsh}); x=$?; [ -n \"$r\" ] || r=null; printf '{\"n\":%s,\"r\":%s,\"x\":%s}' ${sentMark} \"$r\" $x")
           }
         }
@@ -522,6 +527,7 @@ widget "decisions" {
                   busyAt = now ?? 0
                   said = ""
                   sayText = true
+                  refused = refused.filter(x => x.k != k2)
                   reply = run("r=$(printf %s ${sh(toJson({src: c.src, id: c.id, sig: c.sig, text: spoken}))} | ${decideSsh}); x=$?; [ -n \"$r\" ] || r=null; printf '{\"n\":%s,\"r\":%s,\"x\":%s}' ${sentMark} \"$r\" $x")
                 }
               }
@@ -696,8 +702,8 @@ widget "decisions" {
     Row {
       align: center
       // The Omi tile's cards are proposals, not questions that block an agent: its headline names them and is never red.
-      Text { text: only == "" ? (waiting == 0 ? "decisions" : waiting == 1 ? "1 waits on you" : "${waiting} wait on you") : (waiting == 0 ? "Omi actions" : waiting == 1 ? "1 Omi action" : "${waiting} Omi actions"); font: serif; fontSize: 20; bold: false; color: waiting > 0 && only == "" ? red : foreground; weight: 1; maxLines: 1 }
-      Text { text: status; fontSize: 12; color: trouble || (away && said != "sent") ? red : muted; maxLines: 1 }
+      Text { text: only == "" ? (waiting == 0 ? "decisions" : waiting == 1 ? "1 waits on you" : "${waiting} wait on you") : (waiting == 0 ? "Omi actions" : waiting == 1 ? "1 Omi action" : "${waiting} Omi actions"); font: serif; fontSize: 20; bold: false; color: waiting > 0 && only == "" ? red : foreground; maxLines: 1 }
+      Text { text: status; fontSize: 12; color: trouble || (away && said != "sent") ? red : muted; weight: 1; align: end; maxLines: 1 }
     }
     if tall {
       Box {
@@ -715,7 +721,7 @@ widget "decisions" {
       }
     }
     if card == null {
-      Text { text: nRefused > 0 ? "${nRefused} refused: answer it in the terminal" : listed ? (only == "" ? "nothing waits on you" : "no action to look at") : f == null ? "" : "no list to answer from"; fontSize: 15; color: nRefused > 0 ? red : listed ? accent : red; maxLines: 1 }
+      Text { text: nRefusedAll > 0 ? (fresh && startsWith(said, "refused") ? said : "${nRefusedAll} refused: answer it in the terminal") : listed ? (only == "" ? "nothing waits on you" : "no action to look at") : f == null ? "" : "no list to answer from"; fontSize: 15; color: nRefusedAll > 0 ? red : listed ? accent : red; maxLines: 2 }
       if nIgnored > 0 {
         Ignored { n: nIgnored }
       }

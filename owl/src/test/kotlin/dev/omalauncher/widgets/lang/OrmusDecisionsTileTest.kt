@@ -261,6 +261,49 @@ class OrmusDecisionsTileTest {
         assertTrue("no old reason under the live keys: ${u.lines(program.root)}", u.lines(program.root).none { it.startsWith("refused") })
     }
 
+    /** An ask that came back from a refusal shows its new failed and no-answer lines under the keys, as on the base. */
+    @Test fun aNewFailureOnAnAskThatCameBackFromARefusalShowsItsLine() {
+        val t = tile(feed(first, second))
+        assertEquals(1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
+        t.fire("reply", answer("""{"ok": false, "r": "refused", "why": "no agent in the terminal"}""", n = (t.let("sentMark") as Num).v.toInt()))
+        t.set("now", Num(now + 700))
+        t.set("f", feed(first, second, generated = now + 690))
+        t.set("pick", Str(keyFirst))
+        t.clock += 2.0
+        assertEquals(1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
+        t.fire("reply", answer("""{"ok": false, "r": "failed", "why": "tool crashed"}""", n = (t.let("sentMark") as Num).v.toInt()))
+        assertTrue("${t.lines(program.root)}", "did not go through: tool crashed" in t.lines(program.root))
+        t.clock += 2.0
+        assertEquals(1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
+        t.fire("reply", answer("null", n = (t.let("sentMark") as Num).v.toInt()))
+        assertTrue("${t.lines(program.root)}", "no answer: sg may have it, look again" in t.lines(program.root))
+    }
+
+    /** A refused ask marked at his desk does not change the waiting count while it is hidden. */
+    @Test fun aRefusedAskAtTheDeskLeavesTheCountAsItWas() {
+        val t = tile(feed(first, second), kept = mapOf("desk" to Lst(listOf(Str(keyFirst)))))
+        t.set("pick", Str(keyFirst))
+        val before = (t.let("waiting") as Num).v
+        t.clock += 2.0
+        assertEquals(1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
+        t.fire("reply", answer("""{"ok": false, "r": "refused", "why": "no agent in the terminal"}""", n = (t.let("sentMark") as Num).v.toInt()))
+        assertEquals("while hidden", before, (t.let("waiting") as Num).v, 0.0)
+        t.set("now", Num(now + 700))
+        t.set("f", feed(first, second, generated = now + 690))
+        assertEquals("after the hide", before, (t.let("waiting") as Num).v, 0.0)
+    }
+
+    /** The empty card carries the full reason while the refusal is fresh, and the count line after. */
+    @Test fun theEmptyCardSaysTheFullReasonWhileFreshThenTheCount() {
+        val t = tile(feed(first))
+        assertEquals(1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
+        t.fire("reply", answer("""{"ok": false, "r": "refused", "why": "the agent shows 'blocked': answer it in the terminal"}""", n = (t.let("sentMark") as Num).v.toInt()))
+        assertTrue("${t.lines(program.root)}", "refused: the agent shows 'blocked': answer it in the terminal" in t.lines(program.root))
+        t.set("now", Num(now + 200))
+        t.set("f", feed(first, generated = now + 190))
+        assertTrue("${t.lines(program.root)}", "1 refused: answer it in the terminal" in t.lines(program.root))
+    }
+
     /** As on the base: a failed answer's line stays under the keys of its ask, minutes after the tap. */
     @Test fun aFailedLineStaysUnderTheKeysAtThreeMinutes() {
         val t = tile(feed(first, second))

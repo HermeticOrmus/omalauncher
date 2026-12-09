@@ -9,10 +9,12 @@ Dates are when the build was uploaded to Play.
 What this fork adds to the release below it; none of it is in the Play build.
 
 - A refused choice steps aside (Ormus, 2026-12-08, the usage question: "the tile says it and takes that ask out of
-  the way"): when sg refuses a choice (the terminal shows a dialog, an error or no agent), the ask goes off the tile
-  for 10 minutes, the headline says `refused: <why>` and then counts it ("1 refused: answer in the terminal") while it
-  is hidden, and it comes back as a normal ask after that. If the feed drops it, it is gone and the
-  count goes. The log on sg keeps that why too. A refused spoken text keeps its ask, so he can say it again. Nothing is stored on the phone.
+  the way"): when sg refuses a choice (mostly because the terminal shows a dialog, an error or no agent), the ask goes
+  off the tile for 10 minutes. The headline says `refused: <why>` and then counts it ("1 refused: answer in the
+  terminal") while it is hidden, and the empty card says the full reason at first. The ask comes back as a normal ask
+  after that; if the feed drops it, it is gone and the count goes. The headline count keeps its whole width and the
+  line beside it is cut. The log on sg keeps that why too. A refused spoken text keeps its ask, so he can say it
+  again. Nothing is stored on the phone.
 - Nine spaces (Ormus, 2026-12-08): home's spaces are now NOW, KNOWLEDGE, HAPPINESS, CONTINENCE, PERSEVERANCE,
   JUSTICE, GENEROSITY, TRUTH and GOOD, in that order. NOW holds what needs him now, KNOWLEDGE what he learns,
   HAPPINESS his life and people, CONTINENCE his limits, PERSEVERANCE the long builds, JUSTICE what he owes others
