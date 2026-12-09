@@ -228,10 +228,13 @@ class OrmusDecisionsTileTest {
         assertTrue("$lines", "1 waits on you" in lines)
         assertTrue("$lines", "1 refused: answer it in the terminal" in lines)
         assertFalse("never all clear: $lines", "nothing waits on you" in lines)
-        assertTrue("the headline stays red", t.colorOfText(program.root, "1 waits on you") != t.colorOfText(program.root, "TMS"))
-        // The feed drops it: now nothing waits.
+        val red = t.colorOfText(program.root, "1 waits on you")
+        assertEquals("the headline is red, as the card's count is", t.colorOfText(program.root, "1 refused: answer it in the terminal"), red)
+        // The feed drops it: now nothing waits, and the headline and the card are not red.
         t.set("f", feed(generated = now + 195))
         assertTrue("${t.lines(program.root)}", "nothing waits on you" in t.lines(program.root))
+        assertTrue("the plain headline is not red", t.colorOfText(program.root, "decisions") != red)
+        assertTrue("all clear is not red", t.colorOfText(program.root, "nothing waits on you") != red)
     }
 
     /** The old reason does not come back with the ask, and a clock set back does not keep it hidden. */
@@ -254,6 +257,19 @@ class OrmusDecisionsTileTest {
         u.set("now", Num(now - 3600))
         u.set("f", feed(first, second, generated = now - 3610))
         assertEquals("both wait again", 2.0, (u.let("waiting") as Num).v, 0.0)
+        u.set("pick", Str(keyFirst))
+        assertTrue("no old reason under the live keys: ${u.lines(program.root)}", u.lines(program.root).none { it.startsWith("refused") })
+    }
+
+    /** As on the base: a failed answer's line stays under the keys of its ask, minutes after the tap. */
+    @Test fun aFailedLineStaysUnderTheKeysAtThreeMinutes() {
+        val t = tile(feed(first, second))
+        assertEquals(1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
+        val mark = (t.let("sentMark") as Num).v.toInt()
+        t.fire("reply", answer("""{"ok": false, "r": "failed", "why": "tool crashed"}""", n = mark))
+        t.set("now", Num(now + 180))
+        t.set("f", feed(first, second, generated = now + 170))
+        assertTrue("${t.lines(program.root)}", "did not go through: tool crashed" in t.lines(program.root))
     }
 
     /** A refused ask that the feed drops leaves the count. */
