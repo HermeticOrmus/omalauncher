@@ -216,6 +216,46 @@ class OrmusDecisionsTileTest {
         assertEquals("both asks wait again", 2.0, (t.let("waiting") as Num).v, 0.0)
     }
 
+    /** A listed refused ask still waits on him: the count and the red stay, and the empty card never says all clear. */
+    @Test fun aRefusedAskStillCountsAsWaitingAndTheEmptyCardNeverSaysAllClear() {
+        val t = tile(feed(first))
+        assertEquals(1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
+        val mark = (t.let("sentMark") as Num).v.toInt()
+        t.fire("reply", answer("""{"ok": false, "r": "refused", "why": "no agent in the terminal"}""", n = mark))
+        t.set("now", Num(now + 200))
+        t.set("f", feed(first, generated = now + 190))
+        val lines = t.lines(program.root)
+        assertTrue("$lines", "1 waits on you" in lines)
+        assertTrue("$lines", "1 refused: answer it in the terminal" in lines)
+        assertFalse("never all clear: $lines", "nothing waits on you" in lines)
+        assertTrue("the headline stays red", t.colorOfText(program.root, "1 waits on you") != t.colorOfText(program.root, "TMS"))
+        // The feed drops it: now nothing waits.
+        t.set("f", feed(generated = now + 195))
+        assertTrue("${t.lines(program.root)}", "nothing waits on you" in t.lines(program.root))
+    }
+
+    /** The old reason does not come back with the ask, and a clock set back does not keep it hidden. */
+    @Test fun theReturnedAskShowsNoOldReasonAndAClockSetBackEndsTheHide() {
+        val t = tile(feed(first, second))
+        assertEquals(1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
+        val mark = (t.let("sentMark") as Num).v.toInt()
+        t.fire("reply", answer("""{"ok": false, "r": "refused", "why": "no agent in the terminal"}""", n = mark))
+        t.set("now", Num(now + 700))
+        t.set("f", feed(first, second, generated = now + 690))
+        t.set("pick", Str(keyFirst))
+        val back = t.lines(program.root)
+        assertTrue("the ask is back: $back", "Ship the ledger first?" in back)
+        assertTrue("no old reason: $back", back.none { it.startsWith("refused") })
+        // A clock set back before the refusal: the hide ends, it does not last the jump plus 10 minutes.
+        val u = tile(feed(first, second))
+        assertEquals(1, u.tap(program.root, "2 drop").count { it.startsWith("run") })
+        val mark2 = (u.let("sentMark") as Num).v.toInt()
+        u.fire("reply", answer("""{"ok": false, "r": "refused", "why": "no agent in the terminal"}""", n = mark2))
+        u.set("now", Num(now - 3600))
+        u.set("f", feed(first, second, generated = now - 3610))
+        assertEquals("both wait again", 2.0, (u.let("waiting") as Num).v, 0.0)
+    }
+
     /** A refused ask that the feed drops leaves the count. */
     @Test fun aRefusedAskTheFeedDropsLeavesTheCount() {
         val t = tile(feed(first, second))
@@ -374,7 +414,7 @@ class OrmusDecisionsTileTest {
             t.clock = 4.1
             assertTrue("$value, after the wait", t.tap(program.root, "1 sg").single { it.startsWith("run") }.contains(""""id":"d2""""))
         }
-        // The ask he answered is still on screen and sg said nothing: a second tap of a double tap sends nothing.
+        // The ask he answered is still on screen and sg said nothing or failed with a reason: a second tap of a double tap sends nothing.
         for (r in listOf("""{"ok": false, "r": "failed", "why": "tool crashed"}""", "null")) {
             val t = tile(feed(first, second))
             assertEquals(1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
