@@ -190,8 +190,8 @@ class OrmusDecisionsTileTest {
         assertTrue("the line is red, not the quiet color", t.colorOfText(program.root, line) != t.colorOfText(program.root, "TMS"))
     }
 
-    /** sg refused a choice (a second tap on the same ask, a terminal that shows another state): the ask leaves like a held one and the line says why. */
-    @Test fun aRefusedChoiceTakesTheAskOutOfTheWayAndSaysWhy() {
+    /** sg refused a choice (the terminal shows a dialog, an error, no agent): the ask steps aside for 10 minutes, and the headline counts it. */
+    @Test fun aRefusedChoiceStepsAsideForTenMinutesAndTheHeadlineCountsIt() {
         val t = tile(feed(first, second))
         assertEquals(1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
         assertFalse("a choice, not a text", (t.let("sayText") as Bool).v)
@@ -199,12 +199,63 @@ class OrmusDecisionsTileTest {
         t.fire("reply", answer("""{"ok": false, "r": "refused", "why": "no agent in the terminal"}""", n = mark))
         val lines = t.lines(program.root)
         assertTrue("the reason: $lines", "refused: no agent in the terminal" in lines)
-        assertFalse("the ask is off the list: $lines", "Ship the ledger first?" in lines)
+        assertFalse("the ask is off the tile: $lines", "Ship the ledger first?" in lines)
         assertTrue("the next one is on screen: $lines", "Which host runs the replay?" in lines)
         assertTrue("the line is red, not the quiet color", t.colorOfText(program.root, "refused: no agent in the terminal") != t.colorOfText(program.root, "TMS"))
-        // The feed lists it still (sg recorded no answer), and it stays hidden.
-        t.fire("f", feed(first, second))
-        assertFalse("${t.lines(program.root)}", "Ship the ledger first?" in t.lines(program.root))
+        // The feed lists it still (sg records nothing for a refusal). Past the 120 s of the reason, the headline counts it.
+        t.set("now", Num(now + 200))
+        t.set("f", feed(first, second, generated = now + 190))
+        val later = t.lines(program.root)
+        assertFalse("still hidden: $later", "Ship the ledger first?" in later)
+        assertTrue("counted while hidden: $later", "1 refused: answer in the terminal" in later)
+        // After 10 minutes from the refusal it is a normal ask again, and the count is gone.
+        t.set("now", Num(now + 700))
+        t.set("f", feed(first, second, generated = now + 690))
+        val back = t.lines(program.root)
+        assertTrue("no count any more: $back", back.none { it.contains("refused: answer") })
+        assertEquals("both asks wait again", 2.0, (t.let("waiting") as Num).v, 0.0)
+    }
+
+    /** A refused ask that the feed drops leaves the count. */
+    @Test fun aRefusedAskTheFeedDropsLeavesTheCount() {
+        val t = tile(feed(first, second))
+        assertEquals(1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
+        val mark = (t.let("sentMark") as Num).v.toInt()
+        t.fire("reply", answer("""{"ok": false, "r": "refused", "why": "no agent in the terminal"}""", n = mark))
+        t.set("now", Num(now + 200))
+        t.set("f", feed(first, second, generated = now + 190))
+        assertTrue("${t.lines(program.root)}", "1 refused: answer in the terminal" in t.lines(program.root))
+        t.set("f", feed(second, generated = now + 195))
+        assertTrue("${t.lines(program.root)}", t.lines(program.root).none { it.contains("refused: answer") })
+    }
+
+    /** Hiding a refused ask ends a dictation on it, as an answer that goes does; a failed choice keeps the take. */
+    @Test fun aRefusedChoiceEndsATakeOnItsAsk() {
+        val t = tile(feed(first, second))
+        t.tap(program.root, mic)
+        t.hear("voice", listening = true, text = "so far")
+        t.set("sentFor", Str(keyFirst))
+        t.set("sentMark", Num(5.0))
+        t.set("busy", Str(keyFirst))
+        t.set("busyAt", Num(now))
+        t.actions.clear()
+        t.fire("reply", answer("""{"ok": false, "r": "refused", "why": "no agent in the terminal"}"""))
+        assertTrue("the mic goes off with the hidden ask: ${t.actions}", "speech cancel" in t.actions)
+        assertEquals("", t.text("voiceFor"))
+    }
+
+    /** After a refusal the keys wait 0.7 s, then a tap sends for the next ask on screen. */
+    @Test fun aTapAfterARefusalWaitsThenSendsForTheNextAsk() {
+        val t = tile(feed(first, second))
+        assertEquals(1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
+        val mark = (t.let("sentMark") as Num).v.toInt()
+        t.clock = 3.2
+        t.fire("reply", answer("""{"ok": false, "r": "refused", "why": "no agent in the terminal"}""", n = mark))
+        assertEquals(keySecond, t.text("pick"))
+        t.clock = 3.3
+        assertTrue("0.1 s after", t.tap(program.root, "1 sg").none { it.startsWith("run") })
+        t.clock = 4.1
+        assertTrue("after the wait, for the next ask", t.tap(program.root, "1 sg").single { it.startsWith("run") }.contains(""""id":"d2""""))
     }
 
     /** A refused spoken text keeps its ask: he can say it again. */
@@ -303,7 +354,7 @@ class OrmusDecisionsTileTest {
     /**
      * The second review (of f558e237) moved the stamp so that only some kinds of answer set the wait, and no test
      * failed. Every answer that frees the keys starts the wait: one with no word from sg (a dropped ssh, an empty or a
-     * non-JSON output), and a refusal for the ask that is still on screen.
+     * non-JSON output), and a failure for the ask that is still on screen (a refusal hides its ask: aTapAfterARefusalWaitsThenSendsForTheNextAsk).
      */
     @Test fun everyKindOfAnswerThatFreesTheKeysStartsTheWait() {
         // The next ask came on screen during the send; the answer holds no word from sg.
