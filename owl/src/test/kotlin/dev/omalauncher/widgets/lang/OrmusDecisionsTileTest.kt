@@ -298,10 +298,47 @@ class OrmusDecisionsTileTest {
         val t = tile(feed(first))
         assertEquals(1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
         t.fire("reply", answer("""{"ok": false, "r": "refused", "why": "the agent shows 'blocked': answer it in the terminal"}""", n = (t.let("sentMark") as Num).v.toInt()))
-        assertTrue("${t.lines(program.root)}", "refused: the agent shows 'blocked': answer it in the terminal" in t.lines(program.root))
+        val reason = "refused: the agent shows 'blocked': answer it in the terminal"
+        // The headline's status and the empty card each say it: twice in the drawn lines.
+        assertEquals("${t.lines(program.root)}", 2, t.lines(program.root).count { it == reason })
         t.set("now", Num(now + 200))
         t.set("f", feed(first, generated = now + 190))
         assertTrue("${t.lines(program.root)}", "1 refused: answer it in the terminal" in t.lines(program.root))
+    }
+
+    /** The headline row: the count has its natural width, the status takes the rest and is cut. Both tiles. */
+    @Test fun theHeadlineCountHasNoWeightAndTheStatusHasWeightAndAlign() {
+        for (file in listOf("32-decisions.owl", "33-decisions-omi.owl")) {
+            val prog = Compiler.compile(java.io.File("../app/src/main/assets/ormus/widgets/$file").readText())
+            val t = TileHost(prog, feed(first, errors = 2), now = now, runWhen = true)
+            val lines = t.lines(prog.root)
+            val count = if (file == "32-decisions.owl") "1 waits on you" else "Omi actions"
+            val shown = lines.first { it == count || it == "decisions" }
+            assertTrue("$file: $lines", "2 unreadable" in lines)
+            assertFalse("$file: the count has no weight", t.textHasProp(prog.root, shown, "weight"))
+            assertTrue("$file: the status has weight", t.textHasProp(prog.root, "2 unreadable", "weight"))
+            assertTrue("$file: the status has align", t.textHasProp(prog.root, "2 unreadable", "align"))
+        }
+    }
+
+    /** A spoken text sent on an ask that came back from a refusal clears its entry: a clock put right does not hide it again. */
+    @Test fun aSpokenTextSendOnAReturnedAskClearsItsRefusedEntry() {
+        val t = tile(feed(first, second))
+        assertEquals(1, t.tap(program.root, "2 drop").count { it.startsWith("run") })
+        t.fire("reply", answer("""{"ok": false, "r": "refused", "why": "no agent in the terminal"}""", n = (t.let("sentMark") as Num).v.toInt()))
+        t.set("now", Num(now - 3600))
+        t.set("f", feed(first, second, generated = now - 3610))
+        t.set("pick", Str(keyFirst))
+        speakTo(t, "ship it")
+        t.clock = 6.0
+        t.tap(program.root, "send")
+        t.fire("reply", answer("""{"ok": false, "r": "failed", "why": "tool crashed"}""", n = (t.let("sentMark") as Num).v.toInt()))
+        assertTrue("${t.lines(program.root)}", "did not go through: tool crashed" in t.lines(program.root))
+        // The clock is put right, inside the old 10 minutes: the ask he just worked on stays.
+        t.set("now", Num(now + 100))
+        t.set("f", feed(first, second, generated = now + 90))
+        assertTrue("${t.lines(program.root)}", "Ship the ledger first?" in t.lines(program.root))
+        assertTrue("no refused ask is hidden", t.lines(program.root).none { it.contains("refused: answer") })
     }
 
     /** As on the base: a failed answer's line stays under the keys of its ask, minutes after the tap. */
