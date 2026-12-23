@@ -573,6 +573,19 @@ class OrmusCommsTileSpeakTest {
         assertEquals(1, t.tap(program.root, "1 On it.").count { it.startsWith("run") })
     }
 
+    // The review of b5a6cb5b (a test gap): a take waits on the tile, and a double tap opens the card's screen: the second tap
+    // lands on the screen's send key. The send key reads only `spokeAt`, so only its stamp in `when tileShown == false` holds it.
+    @Test fun aTakesSendKeyOnTheScreenWaitsAsTheScreenOpensOverTheTile() {
+        val t = tile()
+        speakTo(t, "mañana", stopAt = 5.0)
+        t.clock = 20.0
+        t.shown = Bool(false)
+        t.clock = 20.3
+        assertTrue("0.3 s after the screen opened: nothing goes: ${t.lines(program.screen!!)}", t.hasKey(program.screen!!, "send") && t.tap(program.screen!!, "send").none { it.startsWith("run") })
+        t.clock = 20.8
+        assertEquals(1, t.tap(program.screen!!, "send").count { it.startsWith("run") })
+    }
+
     // The review of 8d861575 (a test gap): on the card's screen, a read that changes nothing on the card but shrinks what is
     // under it (another chat left) can pull the take's send key down; only `on f`'s stamp makes it wait.
     @Test fun aTakesSendKeyOnTheScreenWaitsAfterAReadThatLeavesTheCardAsItIs() {
